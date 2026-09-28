@@ -1,5 +1,39 @@
 # striatum_lfp — running log (newest first)
 
+## 2026-09-28 — Inter-area coherence along the corridor and across learning (descriptive)
+
+Agent-written. Asked for by Theo; choices his: magnitude-squared coherence and
+imaginary coherency, 25 cm windows (10 per corridor), within- AND cross-probe
+pairs, both cohorts, descriptive only (no tests). New: `coherence.py` (9
+known-answer tests), `run_lfp_coherence.py`, `plot_lfp_coherence.py`, pipeline
+step `coherence`; `results/lfp_coherence_<cohort>.csv`, figures
+`lfp_coherence_{msc,imag}_{within,cross}_<cohort>` + `lfp_coherence_reference`.
+Vertical bipolar is the primary signal; 10-trial epochs; each cell carries a
+shuffled-trial floor (trial pairing broken, same trials).
+
+What the figures show (read by eye; n per pair on each row):
+- **Everything is far above the shuffled floor**, and bipolar cuts striatal
+  magnitude coherence 3-4× (DMS-DLS theta 0.72 → 0.20) while the imaginary part
+  falls much less -- the shared field is most of the monopolar coherence, but a
+  lagged component remains.
+- **Theta is coherent across probes** (striatum/ACC vs V1/CA1/DG, mm apart on a
+  different shank): magnitude 0.1-0.35 in task animals against a ~0.05 floor;
+  beta and gamma across probes sit near the floor.
+- **No epoch separation within a probe.** Naive, Intermediate and Expert overlap
+  in every pair and band.
+- **Task animals: a theta-coherence dip at the reward zone (125-150 cm) in
+  nearly every pair, absent in controls. This is behaviour, not position**: that
+  window lasts 5.3 s (median) in task animals -- they stop and lick -- against
+  ~1.0 s elsewhere; controls run through it (1.36 s, flat). A stationary licking
+  animal over a 5× longer window is a different state and a different estimate.
+- **Lead only:** in task animals several cross-probe theta pairs (DLS-CA1,
+  ACC-CA1, ACC-DG, DLS-DG) look higher in Expert than Naive AFTER the reward
+  zone (~0.3-0.4 vs ~0.05-0.1). N = 2-4 animals, untested, and post-reward
+  running differs by epoch -- not a result until speed and n are dealt with.
+
+Not done (descriptive by design): tests, speed-matching of windows, a
+time-based rather than position-based windowing for stationary periods.
+
 ## 2026-09-26 — The re-run on the fixed pipeline: what survives
 
 Agent-written. MATLAB products regenerated (`regen_chain.sh`, all steps exit 0;
