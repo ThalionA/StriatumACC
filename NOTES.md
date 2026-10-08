@@ -1,5 +1,31 @@
 # StriatumACC — Project Audit & Priority List
 
+## 2026-10-08 — Reliability re-tested (paired t, first 20 trials) and separate-group TCA (branch `reliability-sigmoid`)
+
+**Reliability (unit, 5-trial window).** All results are animal-level paired t-tests on the regenerated `stability_by_animal.csv`.
+- Task: no epoch transition survives BH. ACC Intermediate → Expert is −0.024, p = 0.027 (p_BH 0.32). DMS Intermediate → Expert is −0.012, p = 0.41.
+- Control 1 falls at every transition in every area (n = 3–5).
+- Task − Control 1 at Expert: DMS p = 0.010, ACC p < 0.001. But ACC already differs at Naive (p = 0.006).
+- First 20 trials (`IntegratedAll_v1` now exports per-trial values; `reliability_sigmoid.py`): the curve rises then falls; it is not a sigmoid.
+  - Task DMS goes 0.24 → 0.31 at trial 9, then → 0.27.
+  - Late (16–20) vs early (3–7): p = 0.43.
+  - The post hoc rise (trials 8–10 vs 3–5) is +0.045, p = 0.038. Control 1 does not differ (Welch p = 0.78).
+  - Velocity reliability has the same shape, but it does not track unit reliability within animals.
+  - Scored in PREDICTIONS.
+- Decoding re-run with paired t: task vs Control 1 improvement is Welch p = 0.71. The verdict is unchanged.
+
+**TCA, task and Control 1 decomposed separately** (seeded; balanced and unbalanced; 08-11 outputs archived).
+- Rank comes from new held-out-profile CV (`tca_cv_rank.m`): rank 3 in 3 of 4 variants. BIC + tolerance gave 4/4/2/2, and the pipeline still hard-sets 5 for `best_mdl`.
+- At rank 3, both groups share a session-drift pair: one component rises and one falls, both stepping at slot 10|11 with no step at the learning point.
+- Task alone has a component peaking at about 95 cm, just before the visual zone. Its trial factor steps up at slot 10|11 and stays flat across the learning point.
+- Control has no spatially tuned component. Per the audit, the Control 1 corridor has no cues (not checked here).
+- Figures: `figures/TCA_Groups_Rank3{,_Unbalanced}.png` and `figures/Reliability_First20_Sigmoid.png`.
+
+**Open items.**
+- An LP-shuffled null for the task component's trial factor.
+- Per-mouse trial loadings, so animal-level tests become possible. The area bars currently pool units.
+- A pre-specified rise-then-fall fit for the early reliability curve.
+
 ## 2026-09-26 — LFP pipeline reviewed, rebuilt and re-run (branch `lfp-simplify`)
 
 Details, numbers and what changed: `Striatum project/lfp/NOTES.md` (two top
