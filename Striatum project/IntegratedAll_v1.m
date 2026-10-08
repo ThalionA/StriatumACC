@@ -26,6 +26,7 @@ cfg.lp_z_thresh     = cfg.lp_z_threshold;
 mov_avg_window      = 10;
 max_trials          = 300;
 trials_per_epoch    = cfg.trials_per_epoch;
+traj_n              = 20;   % first-N-trial reliability trajectories, exported for the sigmoid fit (2026-10-08)
 
 cfg.task_data_file     = 'processed_data/preprocessed_data5cm.mat';
 cfg.control_data_file  = 'processed_data/preprocessed_data_control5cm.mat';
@@ -310,6 +311,8 @@ half_win_beh = floor(window_size_beh/2);
 
 ep_stab_licks = nan(max_animals, n_epochs, trials_per_epoch, 3);
 ep_stab_vel   = nan(max_animals, n_epochs, trials_per_epoch, 3);
+traj_licks    = nan(max_animals, traj_n, 3);
+traj_vel      = nan(max_animals, traj_n, 3);
 
 for g = 1:3
     curr_data = groups{g};
@@ -355,6 +358,10 @@ for g = 1:3
             end
         end
         
+        n_take = min(traj_n, n_tr);
+        traj_licks(i, 1:n_take, g) = stab_licks_raw(1:n_take);
+        traj_vel(i, 1:n_take, g)   = stab_vel_raw(1:n_take);
+
         % 4. Extract into Epochs
         epoch_idx = epoch_indices(lp, n_tr, ...
             struct('trials_per_epoch', trials_per_epoch));
@@ -568,6 +575,8 @@ min_units = 5;
 
 hier_z       = nan(max_animals, n_epochs, trials_per_epoch, 3, n_areas);
 hier_z_shuff = nan(max_animals, n_epochs, trials_per_epoch, 3, n_areas);
+hier_traj       = nan(max_animals, traj_n, 3, n_areas);
+hier_traj_shuff = nan(max_animals, traj_n, 3, n_areas);
 
 pooled_z       = cell(3, n_areas);
 pooled_z_shuff = cell(3, n_areas);
@@ -649,6 +658,9 @@ for g = 1:3
 
             hier_z(i, :, :, g, a)       = mean(ep_z(area_mask, :, :), 1, 'omitnan');
             hier_z_shuff(i, :, :, g, a) = mean(ep_z_shuff(area_mask, :, :), 1, 'omitnan');
+            n_take = min(traj_n, n_trials);
+            hier_traj(i, 1:n_take, g, a)       = mean(stab_z(area_mask, 1:n_take), 1, 'omitnan');
+            hier_traj_shuff(i, 1:n_take, g, a) = mean(stab_z_shuff(area_mask, 1:n_take), 1, 'omitnan');
 
             pooled_z{g, a}       = cat(1, pooled_z{g, a}, ep_z(area_mask, :, :));
             pooled_z_shuff{g, a} = cat(1, pooled_z_shuff{g, a}, ep_z_shuff(area_mask, :, :));
@@ -1647,6 +1659,37 @@ if ~isempty(stab_rows)
     writetable(T_stab, fullfile(export_dir, 'stability_by_animal.csv'));
     fprintf('Wrote figures/stability_by_animal.csv (%d rows).\n', height(T_stab));
 end
+
+% --- First-N-trial reliability trajectories (2026-10-08) ------------------
+% Per animal x trial for trials 1..traj_n, for the sigmoid fit of the early
+% rise. Same per-trial values the Section-6 and 4.4 panels slice into
+% epochs; units are the per-animal mean over units (min_units gate), and
+% VELOCITY/LICKS are the behavioural profiles (no shuffle). Trials 1-2 use
+% truncated windows (3-4 trials).
+traj_rows = {};
+for g = 1:3
+    for i = 1:max_animals
+        for t = 1:traj_n
+            for a = 1:n_areas
+                obs = hier_traj(i, t, g, a);
+                if ~isnan(obs)
+                    traj_rows(end+1, :) = {group_names{g}, upper(areas{a}), i, t, ...
+                        obs, hier_traj_shuff(i, t, g, a)}; %#ok<SAGROW>
+                end
+            end
+            beh = {'VELOCITY', traj_vel(i, t, g); 'LICKS', traj_licks(i, t, g)};
+            for b = 1:2
+                if ~isnan(beh{b, 2})
+                    traj_rows(end+1, :) = {group_names{g}, beh{b, 1}, i, t, beh{b, 2}, NaN}; %#ok<SAGROW>
+                end
+            end
+        end
+    end
+end
+T_traj = cell2table(traj_rows, 'VariableNames', ...
+    {'group', 'area', 'animal', 'trial', 'reliability', 'shuffle'});
+writetable(T_traj, fullfile(export_dir, 'reliability_first_trials_by_animal.csv'));
+fprintf('Wrote figures/reliability_first_trials_by_animal.csv (%d rows).\n', height(T_traj));
 
 % --- Decoding (Section 7A): per animal x epoch x group x condition --------
 dec_rows = {};

@@ -59,6 +59,9 @@
   load sequentially and extract slim fields. Same class: never snapshot
   `all_data` while the per-animal loop mutates it (copy-on-write doubles peak
   RAM); both patterns OOM-killed MATLAB with no error dialog (2026-08-10).
+  The same holds ACROSS processes: two `matlab -batch` jobs that each load a
+  product (IntegratedAll_v1, Run_TCA_pipeline, ...) SIGKILL one another (exit
+  137, empty log tail). Chain MATLAB jobs sequentially. (2026-10-08)
 - `clearvars -except all_data` + load-only-if-absent lets a leftover cohort's
   all_data be silently processed under another cohort's filename; the Process
   scripts now assert cohort identity by mouseid — keep that guard.

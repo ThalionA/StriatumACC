@@ -1,5 +1,40 @@
 # Predictions (newest first)
 
+## 2026-10-08 — early rise in unit reliability, first 20 trials (sigmoid fit)
+
+Per animal, the 5-trial moving-window reliability over trials 3–20 (same metric
+as the Fig 2D panels). Early = windows centred on trials 3–7, late = 16–20, so
+the two share no trials. Paired t at the animal level.
+- **P1:** task DMS late > early, mean +0.02 to +0.06, p < 0.05 (n = 13). ~65%.
+- **P2:** the per-animal logistic does NOT beat the saturating exponential or
+  the linear fit by AICc in most animals. 18 overlapping points can't place a
+  midpoint. ~75%.
+- **P3:** velocity-profile reliability also rises over trials 3–20 in task
+  mice (p < 0.05). ~60%.
+- **P4:** Control 1 shows no early rise (late − early ≤ 0 in most animals). ~55%.
+- **Falsifier for "learning-specific early rise":** Control 1 rises as much as
+  task does (Welch p > 0.3 with the same sign).
+- **Outcome (same day):**
+  - **P1 falsified.** Task DMS late − early = +0.013 (8/13 animals up),
+    p = 0.43. The mean rises from 0.24 to 0.31 by trial 9 and then falls back
+    to 0.27, so the shape is rise-then-fall, not a sigmoid. Late − early
+    misses that rise.
+  - **P2 held, weakly.** The logistic was the best AICc model in 6 of 13 DMS
+    animals. The group-mean logistic fits the rise with t50 = 5.5 and a flat
+    plateau.
+  - **P3 falsified as stated.** Velocity reliability late − early = −0.048.
+    It too rises and falls: 0.31 at trial 3, 0.40 at trial 9, 0.30 by trial
+    14.
+  - **P4 held.** Control 1 DMS late − early = −0.026.
+  - **The falsifier fired on the post hoc rise.** Taking trials 8–10 minus
+    3–5 (windows chosen after seeing the means), the task DMS rise is
+    +0.045 (9/13 up, p = 0.038). Control 1 rises +0.026 (3/4 up); task vs
+    control Welch p = 0.78.
+  - Within each animal, unit reliability does not track velocity
+    reliability (DMS mean r = +0.04).
+- **Lesson:** a fixed early-vs-late contrast assumes the change is monotonic.
+  Plot the per-trial mean before choosing the contrast or the model family.
+
 ## 2026-09-26 (d) — committed partial CCA re-run with fold-wise partialling
 
 The fix: confounds (other areas' PC scores) are now partialled INSIDE each CV
