@@ -5,7 +5,9 @@ clear; clc; close all;
 % the script (setenv('MATLAB_SHOW_FIGURES','1') to see them live).
 fig_guard = figures_offscreen(); %#ok<NASGU>
 
-% rng(0)
+% Seeded (2026-10-08): the per-area subsample (randperm) and the 25 random
+% inits were unseeded, so no two runs gave the same factors.
+rng(project_cfg().seed, 'twister');
 % --- Data Files ---
 % The whole pipeline is 5 cm since 2026-08-10, so TCA now just follows
 % project_cfg. (Historical note: TCA was ALREADY on 5 cm — the 2.5 cm
