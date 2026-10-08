@@ -1,5 +1,21 @@
 # StriatumACC — Project Audit & Priority List
 
+## 2026-10-08 — tcca synced with tom_cca again and re-run (branch `tcca-tom-sync`)
+
+Details: `Striatum project/tcca/NOTES.md` top entry; priors scored in
+`PREDICTIONS.md`. In short:
+- On equal-length windows, temporal communication shows no naive -> expert
+  change in strength (CC1) or direction (IFI) in any config.
+- CC1 > 0 holds in every animal of the striatal triangle, also with position
+  removed inside the folds. Position removal halves DMS-DLS.
+- Member units are stable across epochs (cross-loadings), not turning over.
+- The one change is ACC-side Gini de-sparsification. It is also in yoked
+  controls and non-learners: time in the task, not learning.
+- The CCA-free Gini now falls too, so the 09-18 "it lives in the CCA weights"
+  reading is withdrawn.
+- A float32 least-squares bug had corrupted 7-8 partial cells per config
+  (animals 2 and 5).
+
 ## 2026-09-26 — LFP pipeline reviewed, rebuilt and re-run (branch `lfp-simplify`)
 
 Details, numbers and what changed: `Striatum project/lfp/NOTES.md` (two top

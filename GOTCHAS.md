@@ -1,5 +1,20 @@
 # StriatumACC gotchas
 
+- **Partial CCA in float32 is wrong in high-unit windows.** tcca's z-scored
+  activity was float32, so `partial_out` ran its least squares in single
+  precision. Windows with 200+ units and silent units are rank-deficient
+  (condition ~1e16-1e17): held-out CC1 came out up to 0.74 off (animals 2, 5).
+  `zscore_over_reference` now returns float64; keep every regression float64.
+- **Epoch windows differ in length; compare them only after matching.** The
+  naive window holds ~20 % more running bins than the expert one. Held-out CC1,
+  the IFI and the Ginis all depend on length (small at 3-8k bins: CC1 -0.0015
+  per 11 % cut), so tcca epoch changes are tested in `run_length_matched.py`
+  (whole-trial cuts, 40 draws), never on full windows.
+- **Membership needs cross-loadings, not raw CCA weights.** Units sharing a
+  signal split its weight, and top-quartile weight sets look like "turnover".
+  Chance Jaccard for two random top-quartile sets is 1/7 (0.14), not 0.25.
+- **macOS `/bin/bash` is 3.2: no `declare -A`.** Launch parallel jobs from
+  Python (`subprocess.Popen` + `wait`), not shell job control.
 - **MATLAB products before 2026-09-25 mix two trial numberings.** `ProcessStriatum*.m`
   filtered only `trialData` by `goodTrials`; lick errors (so the learning point)
   and the spatial/dark unit arrays were the first `n_trials` RAW trials. Differs

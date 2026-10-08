@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""The one surviving positive result of the tcca arm, with its controls.
+"""The tcca arm's one positive epoch change, with its controls (full windows).
 
 Weight-based subspace participation de-sparsifies from naive to expert. The
-figure exists to make the claim falsifiable at a glance: the two CCA-weight
-readouts beside the CCA-FREE control, and the three nuisance variables that
-could produce it arithmetically.
+figure shows the two CCA-weight readouts beside the CCA-FREE control, and the
+nuisance variables that could produce it arithmetically. Since 2026-10-08 the
+CCA-free control falls too (the near-silent-unit fix, review C3), the change
+survives equal-length windows (figs_length_matched.py), and yoked controls fall
+by as much -- read it as a change with time in the task, not with learning.
 
     /opt/anaconda3/bin/python scripts/fig_gini.py
 """
@@ -97,8 +99,8 @@ def main() -> None:
         else:
             p = stats.wilcoxon(diff).pvalue if diff.size >= 6 else np.nan
             pstr = f"{p:.3f}" if np.isfinite(p) else "N<6"
-            verdict = ("moves the WRONG way" if c == "n_sig"
-                       else "falls, but dissociated →")
+            verdict = ("no detectable change" if not (np.isfinite(p) and p < 0.05)
+                       else "moves -- see the matched test")
         cells.append([c, what, f"{nv.mean():.1f}", f"{diff.mean():+.1f}", pstr, verdict])
     t = ax.table(cellText=cells,
                  colLabels=["variable", "what it is", "naive", "Δ exp−naive",
@@ -125,13 +127,13 @@ def main() -> None:
     rho = stats.spearmanr(x, y)
     ax.set_xlabel("Δ n_bins (expert − naive)")
     ax.set_ylabel("Δ Gini (expert − naive)")
-    ax.set_title(f"n_bins DOES fall — but it is dissociated.\n"
+    ax.set_title(f"Window length vs Gini change\n"
                  f"{(y < 0).sum()}/{y.size} animals drop in Gini, only "
                  f"{(x < 0).sum()}/{x.size} drop in bins;\nSpearman = "
                  f"{rho.statistic:+.3f}, p = {rho.pvalue:.2f}", fontsize=10)
 
-    fig.suptitle("Subspace participation de-sparsifies with learning — and it is not the "
-                 "CCA-free coupling, the dimensionality, or the sample size\n"
+    fig.suptitle("Subspace participation de-sparsifies naive → expert (full windows; it "
+                 "survives equal-length windows, and yoked controls fall as much)\n"
                  "Striatal + cortical pairs, task cohort, 25 ms bins, FS-excluded, partial "
                  "CCA, AFTER the tom_cca intercept fix. Animals as n; medians over each "
                  "animal's pairs. p uncorrected.", fontsize=12)

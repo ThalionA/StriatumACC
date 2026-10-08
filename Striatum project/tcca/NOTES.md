@@ -7,6 +7,79 @@ contrast; fresh tom_cca-style port; plus an engaged-vs-disengaged contrast).
 
 ---
 
+## 2026-10-08 — second tom_cca sync; full re-run on the current input
+
+Branch `tcca-tom-sync` (worktree `../StriatumACC-tcca`). Module-by-module diff
+against `tom_cca` @ 2026-10-08: the shared numeric core was already identical.
+Ported: float64 z-score (C1), near-silent units in `_zscore_cols` (C3),
+`position_residual` with removal inside the CV folds (C4), `synthetic_ifi` /
+`cut_to_length` / `fold_groups` (equal-length whole-trial windows, C6),
+`cross_loadings` + null (e49ae9c), `bh_q`. Tom's tests ported verbatim. New:
+`runner.iter_epoch_animals` (one window definition for every driver),
+`run_epochs --pos-resid / --cohort all`, `run_length_matched.py`,
+`run_cross_loadings.py`, `analyze_length_matched.py`, `figs_length_matched.py`.
+Full-window epoch-change tests removed from `analyze_epoch_grid` and its
+figures. 252 tests. Priors: repo `PREDICTIONS.md` 2026-10-08 (scored).
+
+**Input.** `preprocessed_data5cm.mat` of 2026-09-26 00:03 (sha256 2c7f3a67...),
+unchanged across the run. It changed NOTHING tcca reads: every window in every
+config has the same bins as 09-18. The yoked control's LP is now the current
+task mean, **43** (was 46), so the control windows moved and are not
+like-for-like with 09-18.
+
+**Full windows (12 configs).**
+- Plain CCA: unchanged (|dCC1| <= 0.003).
+- Partial CCA: 7-8 cells per config moved by up to 0.74, all in animals 2 and
+  5. Their windows hold 200+ units with silent ones (condition 1e16-1e17), and
+  the float32 least squares in `partial_out` was wrong there. Reproduced
+  exactly (old code: 0.7504 / 0.6000; float64: 0.4087 / 0.3400) and float64 is
+  stable to 1e-4 input noise. Pooled conclusions unchanged.
+- **The CCA-free control now falls too.** gini_pearson_y naive -> expert: b25
+  -0.062 (7/10, p 0.065), b10 -0.063 (9/10, p 0.020); 09-18 had -0.017
+  (p 0.63). Near-silent units (C3) were adding random coupling. The 09-18
+  reading "the effect lives in the CCA weights, not in raw coupling" is
+  withdrawn.
+
+**Equal-length windows (the test of record for epoch changes).** Naive holds a
+median 20 % more running bins than expert; length matters little at 3-8k bins
+(CC1 -0.0015 per 11 % cut; length term <= 0.014 on every pooled change).
+Animals as n, median over each animal's pairs, BH over the transitions x
+measures of each config (`results/length_matched_summary.csv`):
+- **CC1 and IFI: no change** in any transition or config (canonical
+  naive -> expert CC1 -0.017, p 0.70; IFI -0.021, p 0.85). Nearest miss:
+  DMS-ACC intermediate -> expert CC1 +0.06 (p 0.039, q 0.12).
+- **Gini y falls**: b25 -0.066 (10/10, p 0.002, q 0.023), connection-specific
+  -0.038 (q 0.023); b10 and position-removed the same; with the two
+  non-learners (n 12) q 0.006. Per pair it is the ACC side of DMS-ACC
+  (connection Gini -0.069 b25, -0.125 b10, q 0.012).
+- **Not learning-specific.** Yoked controls fall as much (gini_y -0.11, n 4,
+  untestable at its p floor 0.125; task vs control p 0.11) and the non-learners
+  join the learners without diluting it. Read as time in the task.
+
+**Position removal (inside the folds).** Triangle CC1 falls a median 0.009
+(67 % of cells). DMS-DLS halves (animal median 0.102 -> 0.052): half its
+coupling is position-locked. DLS-ACC does not move. CC1 > 0 survives in every
+animal of all three pairs (each at its signed-rank floor).
+
+**Membership is stable, not turning over (cross-loadings).** 5.7 % of unit
+fits carry q < .05 (DMS 9 %, V1 1 %). Where both epochs have members, the sets
+overlap above chance in 71 % of side-transitions (median Jaccard 0.34 vs 0.05);
+animal-level J - chance +0.21 to +0.30, p 0.02-0.04 per transition. Controls:
+J 0.45. The old raw-weight top-quartile Jaccard (0.25-0.27) was itself above
+its true chance of 1/7 -- the spatial arm's "near chance at 0.25" (cca
+RESULTS 4.4) used the wrong chance level and should be re-read.
+
+**What the arm now supports.** Residual striatal-cingulate communication
+exists in every animal (CC1 > 0, also after position removal). It does not
+change in strength or direction across learning on equal-length windows. Its
+member units are stable. ACC-side participation spreads over more units with
+time in the task, in learners, non-learners and yoked controls alike.
+
+**Open.** gini_*_sig is untestable (most cells have zero significant dims).
+The position-removed DMS-DLS halving is a fact about shared place coding, not
+yet a figure. The spatial `cca/` arm still carries the raw-weight membership
+claim.
+
 ## 2026-09-18 — tom_cca's intercept fix ported; one conclusion dies, the rest hold
 
 Theo flagged that Tom's temporal CCA had been fixed again. `tom_cca` 9e03883

@@ -3,13 +3,16 @@
 Consumes the epoch_metrics_* and epoch_lagcurves_* CSVs written by run_epochs.py
 (tags _b25 / _b10) and answers, per config:
 
-  A. STRENGTH   -- per-pair, per-animal cc1 medians by epoch; paired Wilcoxon
-                   naive->expert (animals-as-n), BH across the striatal triangle.
+  A. STRENGTH   -- per-pair, per-animal cc1 medians by epoch (descriptive).
   B. IFI x WINDOW -- IFI recomputed from the exported CC1 lag curves at every
                    integration half-width w (|lag| <= w bins), per animal:
-                   (i) existence: session-pooled (epoch-mean) IFI vs 0 per window,
-                   (ii) change: naive->expert IFI delta per window,
-                   both Wilcoxon, BH across windows within pair.
+                   existence -- session-pooled (epoch-mean) IFI vs 0 per window,
+                   Wilcoxon, BH across windows within pair.
+
+  Epoch CHANGES are not tested here (2026-10-08): CC1, the IFI and the Ginis depend
+  on window length and the naive window is ~20 % longer than the expert one. They
+  are tested on equal-length windows by analyze_length_matched.py. The sign of the
+  IFI against 0 stays valid on full windows (tom_cca GOTCHAS 2026-09-23).
   C. FS CONTRAST -- matched (animal, pair, epoch) cells: cc1 FS-incl vs FS-excl.
   D. PLAIN-PARTIAL -- matched cells: cc1 plain vs partial (shared-drive uplift).
 
@@ -91,29 +94,19 @@ def per_animal_cc1(metrics: dict, pair: str) -> dict[str, dict[str, float]]:
 
 def strength_tests(metrics: dict) -> list[dict]:
     rows = []
-    pvals = []
     for pair in TRIANGLE:
         pa = per_animal_cc1(metrics, pair)
         med = {e: float(np.median([v[e] for v in pa.values() if e in v]))
                if any(e in v for v in pa.values()) else np.nan for e in EPOCHS}
-        deltas = [v["expert"] - v["naive"] for v in pa.values()
-                  if "expert" in v and "naive" in v]
-        _, _, _, p = paired_stats.wilcoxon_signed(np.array(deltas))
-        rows.append({"pair": pair, "n_animals": len(deltas),
+        rows.append({"pair": pair, "n_animals": len(pa),
                      "cc1_med_naive": round(med["naive"], 4),
                      "cc1_med_inter": round(med["intermediate"], 4),
-                     "cc1_med_expert": round(med["expert"], 4),
-                     "delta_median": round(float(np.median(deltas)), 4) if deltas else np.nan,
-                     "p_naive_vs_expert": round(p, 4) if np.isfinite(p) else np.nan})
-        pvals.append(p)
-    sig = paired_stats.fdr_bh(np.array([p if np.isfinite(p) else 1.0 for p in pvals]))
-    for r, s in zip(rows, sig):
-        r["bh_sig"] = int(bool(s))
+                     "cc1_med_expert": round(med["expert"], 4)})
     return rows
 
 
 def ifi_window_tests(curves: dict, bin_ms: int) -> list[dict]:
-    """Per pair x window: existence (pooled) and change (naive->expert) tests."""
+    """Per pair x window: existence test of the session-pooled IFI against 0."""
     rows = []
     for pair in TRIANGLE:
         # per animal: epoch -> per-window IFI vector
@@ -127,36 +120,24 @@ def ifi_window_tests(curves: dict, bin_ms: int) -> list[dict]:
             max_w = max(max_w, wv.size)
         if not per_animal or max_w == 0:
             continue
-        p_exist, p_change = [], []
-        med_exist, med_change, n_e, n_c = [], [], [], []
+        p_exist, med_exist, n_e = [], [], []
         for w in range(max_w):
             pooled = [np.nanmean([v[e][w] for e in v if w < v[e].size])
                       for v in per_animal.values()
                       if any(w < v[e].size for e in v)]
             pooled = [x for x in pooled if np.isfinite(x)]
-            deltas = [v["expert"][w] - v["naive"][w] for v in per_animal.values()
-                      if "expert" in v and "naive" in v
-                      and w < v["expert"].size and w < v["naive"].size]
-            deltas = [x for x in deltas if np.isfinite(x)]
             pe = paired_stats.wilcoxon_signed(np.array(pooled))[3] if len(pooled) >= 5 else np.nan
-            pc = paired_stats.wilcoxon_signed(np.array(deltas))[3] if len(deltas) >= 5 else np.nan
-            p_exist.append(pe); p_change.append(pc)
+            p_exist.append(pe)
             med_exist.append(np.median(pooled) if pooled else np.nan)
-            med_change.append(np.median(deltas) if deltas else np.nan)
-            n_e.append(len(pooled)); n_c.append(len(deltas))
+            n_e.append(len(pooled))
         sig_e = paired_stats.fdr_bh(np.array([p if np.isfinite(p) else 1.0 for p in p_exist]))
-        sig_c = paired_stats.fdr_bh(np.array([p if np.isfinite(p) else 1.0 for p in p_change]))
         for w in range(max_w):
             rows.append({"pair": pair, "window_bins": w + 1,
                          "window_ms": (w + 1) * bin_ms,
                          "ifi_pooled_median": round(float(med_exist[w]), 4),
                          "n_exist": n_e[w],
                          "p_exist": round(float(p_exist[w]), 4) if np.isfinite(p_exist[w]) else np.nan,
-                         "bh_exist": int(bool(sig_e[w])),
-                         "ifi_delta_median": round(float(med_change[w]), 4),
-                         "n_change": n_c[w],
-                         "p_change": round(float(p_change[w]), 4) if np.isfinite(p_change[w]) else np.nan,
-                         "bh_change": int(bool(sig_c[w]))})
+                         "bh_exist": int(bool(sig_e[w]))})
     return rows
 
 
@@ -197,9 +178,7 @@ def main():
             r2 = {"config": c["name"], "test": "strength", **r}
             summary.append(r2)
             print(f"  {r['pair']:8s} cc1 med N/I/E {r['cc1_med_naive']:.3f}/"
-                  f"{r['cc1_med_inter']:.3f}/{r['cc1_med_expert']:.3f}  "
-                  f"dNE {r['delta_median']:+.3f}  p={r['p_naive_vs_expert']}"
-                  f"{' *BH' if r['bh_sig'] else ''} (n={r['n_animals']})")
+                  f"{r['cc1_med_inter']:.3f}/{r['cc1_med_expert']:.3f}  (n={r['n_animals']})")
         curves = load_curves(c["suffix"])
         for r in ifi_window_tests(curves, c["bin_ms"]):
             ifi_rows.append({"config": c["name"], **r})
@@ -250,14 +229,12 @@ def main():
     _dump(RESULTS / "grid_ifi_windows.csv", ifi_rows)
 
     # headline IFI-window findings
-    hits = [r for r in ifi_rows if r["bh_exist"] or r["bh_change"]]
-    print(f"\nIFI x window: {len(hits)} BH-surviving (pair x window x config) cells "
-          f"of {len(ifi_rows)}")
+    hits = [r for r in ifi_rows if r["bh_exist"]]
+    print(f"\nIFI x window: {len(hits)} BH-surviving (pair x window x config) existence "
+          f"cells of {len(ifi_rows)}")
     for r in hits[:20]:
-        kind = "exist" if r["bh_exist"] else "change"
         print(f"  {r['config']:14s} {r['pair']:8s} w=±{r['window_ms']}ms "
-              f"[{kind}] med {r['ifi_pooled_median' if kind == 'exist' else 'ifi_delta_median']:+.3f} "
-              f"p={r['p_exist' if kind == 'exist' else 'p_change']}")
+              f"med {r['ifi_pooled_median']:+.3f} p={r['p_exist']}")
     print(f"\nwrote grid_summary.csv ({len(summary)}), grid_ifi_windows.csv ({len(ifi_rows)})")
 
 
