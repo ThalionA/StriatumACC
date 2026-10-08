@@ -187,3 +187,90 @@ def test_lag_curve_exported_with_expected_shape():
     assert np.isfinite(r.lag_cc1[5]) and r.lag_cc1[5] > 0.3
     # zero-lag coupling with no built-in delay: the curve should peak at centre
     assert int(r.lags[int(np.nanargmax(r.lag_cc1))]) == 0
+
+
+# ---------------------------------------------------------------------------
+# tom_cca sync 2026-10-08: direction-index known answer, equal-length whole-trial
+# cuts (C6) and position removal inside the folds (C4). Ported verbatim.
+# ---------------------------------------------------------------------------
+def test_synthetic_ifi_is_centred_on_zero_without_coupling():
+    """The sign of the in-sample IFI is unbiased: with no coupling it is centred on zero at any window length."""
+    rng = np.random.default_rng(3)
+    for n_bins in (12_000, 30_000):
+        v = np.array([sw.synthetic_ifi(n_bins, 0.0, 2, rng) for _ in range(12)])
+        assert abs(v.mean()) < 3 * v.std(ddof=1) / np.sqrt(v.size)
+
+
+def test_synthetic_ifi_follows_the_lead_and_shrinks_in_shorter_windows():
+    """Same lead, same coupling: the index is about halved in a 12 000-bin window compared with a 30 000-bin one, so
+    a change between windows of unequal length is not like-for-like (why IFI changes use matched windows)."""
+    rng = np.random.default_rng(4)
+    short = np.mean([sw.synthetic_ifi(12_000, 0.4, 2, rng) for _ in range(8)])
+    long_ = np.mean([sw.synthetic_ifi(30_000, 0.4, 2, rng) for _ in range(8)])
+    reverse = np.mean([sw.synthetic_ifi(30_000, 0.4, -2, rng) for _ in range(8)])
+    assert 0 < short < 0.7 * long_
+    assert reverse < 0 and abs(abs(reverse) - long_) < 0.25 * long_
+
+
+def test_cut_to_length_keeps_whole_trials_adjacent_and_hits_the_target():
+    """The equal-length cut for IFI changes (2026-09-26): exactly `target` rows, drawn as whole trials in random order,
+    only the last one trimmed (at its end), returned in time order; within each kept trial the rows stay consecutive."""
+    lengths = [300, 250, 400, 350, 200, 320]
+    tids = np.concatenate([np.full(n, t) for t, n in enumerate(lengths)])
+    rows = np.arange(tids.size) + 1000                              # row indices into a longer stream
+    for seed in range(20):
+        target = 900 + 7 * seed
+        cut = sw.cut_to_length(rows, tids, target, np.random.default_rng(seed))
+        assert cut.size == target and np.all(np.diff(cut) > 0) and np.isin(cut, rows).all()
+        kept = tids[np.isin(rows, cut)]
+        partial_trials = 0
+        for t in np.unique(kept):
+            r_t, c_t = rows[tids == t], cut[np.isin(cut, rows[tids == t])]
+            assert np.array_equal(c_t, r_t[:c_t.size])                  # a prefix of the trial: consecutive, cut at its end
+            partial_trials += c_t.size < r_t.size
+        assert partial_trials <= 1
+    a = sw.cut_to_length(rows, tids, 777, np.random.default_rng(3))
+    assert np.array_equal(a, sw.cut_to_length(rows, tids, 777, np.random.default_rng(3)))     # deterministic per seed
+
+
+def _trial_specific_maps(rng, n_trials=5, n_bins=1500, n_units=15, n_pos=40, amp=1.0):
+    pos = np.tile(np.linspace(0, 1, n_bins, endpoint=False), n_trials)
+    trial = np.repeat(np.arange(n_trials), n_bins)
+    pb = np.minimum((pos * n_pos).astype(int), n_pos - 1)
+    X = amp * rng.normal(size=(n_trials, n_pos, n_units))[trial, pb] + rng.normal(size=(pos.size, n_units))
+    Y = amp * rng.normal(size=(n_trials, n_pos, n_units))[trial, pb] + rng.normal(size=(pos.size, n_units))
+    return X, Y, pos, trial
+
+
+def test_position_removal_inside_folds_leaves_no_spurious_heldout_coupling():
+    """Review C4 (2026-09-30): no coupling, and every unit has a NEW random position map on every trial. Removing
+    leave-one-trial-out maps on the whole window before the CV split leaks held-out trials into the training residuals
+    (a spurious positive held-out CC1). Removing them inside each fold (``pos=``) leaves it centred on zero."""
+    from striatum_tcca import position_residual as pr
+    new, old = [], []
+    for s in range(8):                                           # 4 trials, 20 units, k = 20: the uncued-block regime
+        X, Y, pos, trial = _trial_specific_maps(np.random.default_rng(100 + s), n_trials=4, n_units=20)
+        fit = dict(k=20, max_lag=1, n_shuffles=0, n_folds=4)
+        new.append(sw.window_subspace(X, Y, trial, pos=pos, **fit).cc[0])
+        old.append(sw.window_subspace(pr.residualise(X, pos, trial), pr.residualise(Y, pos, trial), trial, **fit).cc[0])
+    new, old = np.array(new), np.array(old)
+    assert np.all(old - new > 0) and np.mean(old - new) > 0.08, (old, new)     # the leak the review measured (+0.145)
+    assert abs(np.mean(new)) < 3 * np.std(new) / np.sqrt(new.size), new       # centred on zero within 3 s.e.
+
+
+def test_fold_groups_join_the_trimmed_trial_to_its_nearest_whole_trial():
+    """Review C6 (2026-09-30): in a whole-trial cut, the one trimmed trial joins the whole trial nearest in time for the
+    folds, so no held-out fold is a sliver of a trial."""
+    lengths = [300, 250, 400, 350, 200, 320]
+    tids = np.concatenate([np.full(n, t + 1) for t, n in enumerate(lengths)])
+    rows = np.arange(tids.size)
+    for seed in range(20):
+        cut = sw.cut_to_length(rows, tids, 900 + 7 * seed, np.random.default_rng(seed))
+        g = sw.fold_groups(tids[cut], tids)
+        kept, counts = np.unique(tids[cut], return_counts=True)
+        full = np.array([lengths[t - 1] for t in kept])
+        n_whole = int((counts == full).sum())
+        assert np.unique(g).size == n_whole                       # one label per whole trial
+        assert set(np.unique(g)) <= set(kept[counts == full])     # the trimmed trial took a whole trial's label
+    whole = np.concatenate([np.full(n, t + 1) for t, n in enumerate(lengths[:3])])
+    assert np.array_equal(sw.fold_groups(whole, tids), whole)     # no trimmed trial: labels unchanged

@@ -17,7 +17,8 @@ def _streams(n_bins, n_units, n_trials, seed=0):
     spikes = rng.normal(size=(n_bins, n_units)).astype(np.float32)
     vel = np.full(n_bins, 10.0)                       # all running
     trial_idx = np.repeat(np.arange(n_trials), n_bins // n_trials)[:n_bins].astype(float)
-    return dataio.TemporalStreams(spikes=spikes, vel=vel, trial_idx=trial_idx.astype(float))
+    return dataio.TemporalStreams(spikes=spikes, vel=vel, trial_idx=trial_idx.astype(float),
+                                  pos=np.zeros(n_bins))
 
 
 def _animal(n_units, areas_units):
@@ -104,7 +105,7 @@ def test_fit_window_no_partial_keeps_common_input():
     spikes[:, 0:30] += (1.2 * common).astype(np.float32)
     vel = np.full(n_bins, 10.0)
     trial_idx = np.repeat(np.arange(n_trials), n_bins // n_trials).astype(float)
-    s = dataio.TemporalStreams(spikes=spikes, vel=vel, trial_idx=trial_idx)
+    s = dataio.TemporalStreams(spikes=spikes, vel=vel, trial_idx=trial_idx, pos=np.zeros(n_bins))
     run = dataio.running_mask(s, CFG)
     present = runner.build_present(s, run, a, CFG)
     tids = s.trial_idx[run]

@@ -156,12 +156,15 @@ def jaccard(mask_a: np.ndarray, mask_b: np.ndarray) -> float:
 
 
 def _zscore_cols(M: np.ndarray) -> np.ndarray:
-    """Column-wise z-score; zero-variance columns map to all-zeros (no coupling)."""
+    """Column-wise z-score; constant columns map to all-zeros (no coupling). A column counts as constant when its SD is
+    below 1e-8 of the largest column SD: a unit silent in a window keeps only round-off after partialling (SD ~1e-16),
+    which z-scoring would blow up into unit-variance noise with random coupling (review C3, 2026-09-30)."""
     mu = M.mean(axis=0)
     sd = M.std(axis=0)
-    sd_safe = np.where(sd > 0, sd, 1.0)
-    z = (M - mu) / sd_safe
-    z[:, sd == 0] = 0.0
+    scale = float(np.max(sd)) if sd.size else 0.0
+    const = ~(sd > 1e-8 * scale)
+    z = (M - mu) / np.where(const, 1.0, sd)
+    z[:, const] = 0.0
     return z
 
 
@@ -205,3 +208,48 @@ def pearson_coupling_scores(X: np.ndarray, Y: np.ndarray):
         return np.zeros(nx), np.zeros(ny)
     R = (_zscore_cols(Xv).T @ _zscore_cols(Yv)) / Xv.shape[0]   # (nx, ny) corr
     return np.linalg.norm(R, axis=1), np.linalg.norm(R, axis=0)
+
+
+# Cross-loadings: ported verbatim from tom_cca e49ae9c (2026-10-08). A per-unit null
+# on RAW canonical weights cannot find units that share a signal (they split the
+# weight); test units on cross-loadings instead (tom_cca GOTCHAS 2026-10-08).
+def _abs_corr_cols(M: np.ndarray, v: np.ndarray) -> np.ndarray:
+    """|Pearson r| of every column of ``M`` with ``v``."""
+    Mc, vc = M - M.mean(0), v - v.mean()
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.abs(Mc.T @ vc) / (np.sqrt((Mc ** 2).sum(0)) * np.sqrt((vc ** 2).sum()))
+
+
+def cross_loadings(Xr: np.ndarray, Yr: np.ndarray, Sx: np.ndarray, Sy: np.ndarray,
+                   shift: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """|corr| of each X unit with the PARTNER's CC1 variate (and each Y unit with X's), with ``Sy``/``Yr``
+    circularly shifted by ``shift`` bins before the CCA. ``Xr``/``Yr`` are the residualised activity the
+    window's PCA saw (n_samples, n_units); ``Sx``/``Sy`` its PC scores. Unlike a raw weight, a cross-loading
+    is not diluted when several units carry the same signal, and it scales with the communication itself
+    (it is roughly the canonical correlation times the unit's structure coefficient)."""
+    from . import core
+
+    Sy_s, Yr_s = np.roll(Sy, shift, axis=0), np.roll(Yr, shift, axis=0)
+    m = core.cca_fit(Sx, Sy_s)
+    u, v = Sx @ m.A[:, 0], Sy_s @ m.B[:, 0]
+    return _abs_corr_cols(Xr, v), _abs_corr_cols(Yr_s, u)
+
+
+def cross_loading_null(Xr: np.ndarray, Yr: np.ndarray, Sx: np.ndarray, Sy: np.ndarray, *, n_shuffles: int,
+                       min_shift: int, seed: int = 0) -> tuple[np.ndarray, np.ndarray]:
+    """Per-unit null of :func:`cross_loadings`: shifts in ``[min_shift, n - min_shift]`` destroy the
+    cross-area alignment and keep each area's own structure; the CCA is refitted every time.
+    Returns ``(n_shuffles, n_units_x)`` and ``(n_shuffles, n_units_y)``."""
+    n = Sx.shape[0]
+    if n - 2 * min_shift < 1:
+        raise ValueError(f"min_shift {min_shift} leaves no admissible shift for {n} samples")
+    rng = np.random.default_rng(seed)
+    out_x, out_y = np.empty((n_shuffles, Xr.shape[1])), np.empty((n_shuffles, Yr.shape[1]))
+    for s in range(n_shuffles):
+        out_x[s], out_y[s] = cross_loadings(Xr, Yr, Sx, Sy, int(rng.integers(min_shift, n - min_shift + 1)))
+    return out_x, out_y
+
+
+def null_p(observed: np.ndarray, null: np.ndarray) -> np.ndarray:
+    """Per-unit p = (1 + #shuffles >= observed) / (1 + n_shuffles)."""
+    return (1 + (null >= np.asarray(observed)[None, :]).sum(0)) / (1 + null.shape[0])

@@ -223,3 +223,45 @@ def test_select_units_excludes_fast_spiking_in_every_area():
     incl = dataio.select_units(a, "DMS", dataclasses.replace(CFG, exclude_fast_spiking=False))
     np.testing.assert_array_equal(excl, [0, 2])           # FS unit 1 dropped
     np.testing.assert_array_equal(incl, [0, 1, 2])
+
+
+# ---------------------------------------------------------------------------
+# tom_cca sync 2026-10-08: float64 z-score (review C1), position stream (C4)
+# ---------------------------------------------------------------------------
+def test_zscore_over_reference_is_float64_exact_on_float32_input():
+    """tom_cca 86d62d9 (C1): float32 accumulation put per-unit SDs off by up to
+    0.3 %, enough to move the k = 20 PCA truncation. Mean/SD are now float64."""
+    rng = np.random.default_rng(0)
+    x64 = 50.0 + 0.5 * rng.standard_normal((400_000, 3))      # large offset, small SD
+    x32 = x64.astype(np.float32)
+    ref = np.ones(x32.shape[0], dtype=bool)
+    z = dataio.zscore_over_reference(x32, ref)
+    x = x32.astype(np.float64)
+    expect = (x - x.mean(axis=0)) / x.std(axis=0)
+    assert z.dtype == np.float64
+    np.testing.assert_allclose(z, expect, rtol=0, atol=1e-9)
+
+
+def test_position_frac_is_bin_centre_position_over_the_corridor():
+    times = np.arange(0, 1001, 10, dtype=float)
+    position = times / 1000.0 * 200.0                         # 0..200 a.u. over 1 s
+    p = dataio.trial_position_frac(position, times, n_bins=40, cfg=CFG_RAW25)
+    centres = 25 * np.arange(40) + 12.5                       # ms
+    np.testing.assert_allclose(p, centres / 1000.0, atol=1e-9)
+    assert np.all((p >= 0) & (p < 1))
+
+
+def test_position_frac_clips_outside_the_corridor():
+    times = np.arange(0, 1001, 10, dtype=float)
+    position = np.linspace(-10.0, 260.0, times.size)
+    p = dataio.trial_position_frac(position, times, n_bins=40, cfg=CFG_RAW25)
+    assert p.min() == 0.0 and p.max() < 1.0
+
+
+def test_build_streams_carries_position_per_bin():
+    n_units = 3
+    trials = [_trial(100, n_units, 110, 80), _trial(150, n_units, 160, 120)]
+    s = dataio.build_temporal_streams(iter(trials), n_units, CFG_RAW25)
+    assert s.pos.shape == s.vel.shape == (10,)
+    first = s.pos[s.trial_idx == 0]
+    assert np.all(np.diff(first) > 0) and first[-1] < 80 / 200

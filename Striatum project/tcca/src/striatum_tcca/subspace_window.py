@@ -24,7 +24,9 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from . import core, lagged, membership, partial, subspace
+from scipy.signal import lfilter
+
+from . import core, lagged, membership, partial, position_residual, subspace
 
 CC_CLIP = 0.999
 
@@ -75,7 +77,7 @@ def _scores(M: np.ndarray, k: int):
     return _project(M, mu, comp), comp
 
 
-def _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed):
+def _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed, pos=None, n_pos=50):
     """LEAK-FREE held-out per-dim canonical correlation.
 
     For each whole-trial fold, the confound regression (partial-out Z), the PCA,
@@ -84,6 +86,10 @@ def _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed):
     and scored. This keeps the held-out fold out of every preprocessing step, so
     the reported CC is an honest out-of-sample estimate. Returns the
     fold-averaged per-dim CC, or None if there are too few trials.
+
+    With ``pos``, the position-locked means are removed inside each fold as well
+    (``position_residual.residualise_split``: maps from training trials only), so no
+    held-out trial enters a training residual (tom_cca review C4, 2026-09-30).
     """
     uniq = np.unique(groups)
     if uniq.size < n_folds:
@@ -96,8 +102,13 @@ def _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed):
         tr = ~te
         if np.sum(tr) < 3:
             continue
-        Xr = partial.partial_out_cv(X, Z, tr) if Z is not None else X
-        Yr = partial.partial_out_cv(Y, Z, tr) if Z is not None else Y
+        if pos is not None:
+            Xf, Yf = (position_residual.residualise_split(M, pos, groups, tr, n_pos) for M in (X, Y))
+            Zf = position_residual.residualise_split(Z, pos, groups, tr, n_pos) if Z is not None else None
+        else:
+            Xf, Yf, Zf = X, Y, Z
+        Xr = partial.partial_out_cv(Xf, Zf, tr) if Zf is not None else Xf
+        Yr = partial.partial_out_cv(Yf, Zf, tr) if Zf is not None else Yf
         mux, compx = _pca_fit(Xr[tr], kx)
         muy, compy = _pca_fit(Yr[tr], ky)
         model = core.cca_fit(_project(Xr[tr], mux, compx),
@@ -205,22 +216,34 @@ def _split_half_angles(X, Y, groups, k, d_use, seed):
 def window_subspace(X, Y, groups, Z=None, k: int = 30, max_lag: int = 10,
                     n_shuffles: int = 30, alpha: float = 0.05,
                     n_folds: int = 5, member_q: float = 0.75,
-                    seed: int = 0) -> WindowSubspace:
+                    seed: int = 0, pos=None, n_pos: int = 50) -> WindowSubspace:
     """Full subspace readout for one window. ``X``/``Y`` are (n_samples, n_units)
     raw activity; ``Z`` (optional, (n_samples, n_confound)) is the third-area
     control to partial out. The IN-SAMPLE / descriptive readouts (Gini, weights,
     significance null, IFI, split-half, Pearson control) use the full-window
     residual; the held-out CC is computed LEAK-FREE — Z is partialled out, and the
-    PCA and CCA are fit, on the training trials of each fold only."""
-    Xr = partial.partial_out(X, Z) if Z is not None else X
-    Yr = partial.partial_out(Y, Z) if Z is not None else Y
+    PCA and CCA are fit, on the training trials of each fold only.
+
+    ``pos`` (optional, (n_samples,) in [0, 1)) removes each unit's position-locked mean
+    from X, Y and Z before the fit (``position_residual``): leave-one-trial-out maps over
+    the whole window for the in-sample readouts, and inside each fold for the held-out
+    CC, so the removal itself cannot leak held-out trials into training (tom_cca review
+    C4, 2026-09-30). ``n_pos`` = 50 position bins = the project's 5 cm grid."""
+    if pos is not None:
+        pos = np.asarray(pos, dtype=float)
+        Xw, Yw = (position_residual.residualise(M, pos, groups, n_pos) for M in (X, Y))
+        Zw = position_residual.residualise(Z, pos, groups, n_pos) if Z is not None else None
+    else:
+        Xw, Yw, Zw = X, Y, Z
+    Xr = partial.partial_out(Xw, Zw) if Zw is not None else Xw
+    Yr = partial.partial_out(Yw, Zw) if Zw is not None else Yw
     kx = int(min(k, Xr.shape[1]))
     ky = int(min(k, Yr.shape[1]))
     Sx, cx = _scores(Xr, kx)
     Sy, cy = _scores(Yr, ky)
     d = min(kx, ky)
 
-    cc = _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed)
+    cc = _heldout_perdim_cv(X, Y, Z, groups, kx, ky, n_folds, seed, pos=pos, n_pos=n_pos)
     if cc is None:
         cc = np.full(d, np.nan)
     sig = _significance(Sx, Sy, np.nan_to_num(cc, nan=-1.0), n_shuffles, alpha, seed)
@@ -290,3 +313,59 @@ def window_subspace(X, Y, groups, Z=None, k: int = 30, max_lag: int = 10,
         sig_mask=np.asarray(sig, dtype=bool),
         lags=lags, lag_cc1=lag_cc1,
     )
+
+
+# Ported verbatim from tom_cca subspace_window (d96ead4, 0938009, 86d62d9) on 2026-10-08.
+def synthetic_ifi(n_bins: int, coupling: float, lead: int, rng, k: int = 20, max_lag: int = 5,
+                  phi: float = 0.6) -> float:
+    """Known answer for the direction index (2026-09-23). A shared AR(1) signal reaches Y ``lead`` bins after X
+    (negative: Y first), added to the first of ``k`` AR(1) noise dimensions per side; the in-sample IFI is computed
+    exactly as in :func:`window_subspace` (lag curve refitted at every lag, then
+    :func:`lagged.information_flow_index`). Without coupling it is centred on zero, so its sign is testable against
+    zero; for a FIXED lead it grows with ``n_bins``, because the in-sample floor of every lagged correlation shrinks
+    as the window lengthens, so it is compared between windows only after matching their number of bins."""
+    def ar1(n, m):
+        return lfilter([1.0], [1.0, -phi], rng.standard_normal((n, m)), axis=0) * np.sqrt(1 - phi ** 2)
+    L = abs(int(lead))
+    s = ar1(n_bins + L, 1)[:, 0]
+    early, late = s[L:], s[:n_bins]                      # late(t) = early(t - L)
+    X, Y = ar1(n_bins, k), ar1(n_bins, k)
+    X[:, 0] += coupling * (early if lead >= 0 else late)
+    Y[:, 0] += coupling * (late if lead >= 0 else early)
+    lags = np.arange(-max_lag, max_lag + 1)
+    return lagged.information_flow_index(lags, _lag_curve_perdim(X, Y, lags, k)[:, 0])
+
+
+
+def cut_to_length(rows: np.ndarray, trial_ids: np.ndarray, target: int, rng) -> np.ndarray:
+    """Row indices of whole trials, drawn in random order, summing to exactly ``target`` running bins: trials are added
+    until the total reaches the target and the last one is trimmed at its end. Returned in time order, so consecutive rows
+    within a kept trial stay consecutive 10-ms bins — which a random draw of single bins would not (the equal-length
+    windows of the IFI change tests, 2026-09-26; see GOTCHAS on sub-sampling and lag adjacency)."""
+    rows, trial_ids = np.asarray(rows), np.asarray(trial_ids)
+    if target > rows.size:
+        raise ValueError(f"target {target} exceeds the {rows.size} rows available")
+    keep, total = [], 0
+    for t in rng.permutation(np.unique(trial_ids)):
+        take = rows[trial_ids == t][: target - total]
+        keep.append(take)
+        total += take.size
+        if total >= target:
+            break
+    return np.sort(np.concatenate(keep))
+
+
+
+def fold_groups(trial_ids_cut: np.ndarray, trial_ids_window: np.ndarray) -> np.ndarray:
+    """Fold labels for a whole-trial cut (``cut_to_length``): the one trimmed trial (fewer rows in the cut than in the
+    window) takes the label of the whole trial nearest to it in time, so no held-out fold is a sliver of a trial
+    (review C6, 2026-09-30). Without a trimmed trial the labels are returned unchanged."""
+    g = np.asarray(trial_ids_cut).copy()
+    ids, n_cut = np.unique(g, return_counts=True)
+    n_full = np.array([np.sum(np.asarray(trial_ids_window) == i) for i in ids])
+    partial_ids, whole_ids = ids[n_cut < n_full], ids[n_cut == n_full]
+    if partial_ids.size == 0 or whole_ids.size == 0:
+        return g
+    for p in partial_ids:
+        g[g == p] = whole_ids[np.argmin(np.abs(whole_ids.astype(float) - float(p)))]
+    return g
