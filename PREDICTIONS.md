@@ -1,5 +1,38 @@
 # Predictions (newest first)
 
+## 2026-10-08 — tcca after the tom_cca sync: current input, length-matched epochs, position removal, cross-loadings
+
+Registered before the full runs (branch `tcca-tom-sync`). Committed state
+(2026-09-18, b25 / FS-excl / partial, n = 10 learners): no naive -> expert CC1
+change; IFI nulls; gini_y falls -0.108 (10/10, p = 0.002) and gini_y_conn
+-0.094 (p = 0.002), while CCA-free gini_pearson_y does not move (p = 0.63);
+controls (yoked LP 46, n = 4) fall by the same amount. Membership turnover
+(raw-weight top-quartile Jaccard) near chance. Naive windows hold a median 20 %
+more running bins than expert ones (0.71-1.22). Already seen before
+registering: one animal (1), triangle pairs only -- CC1 moves <= 0.0003 under
+C1 + the 09-26 input, and its DMS cross-loading sets overlap at Jaccard
+0.42-0.64 vs 0.11-0.18 chance.
+- **P1 (full windows, current input + C1/C3):** median |dCC1| per cell
+  <= 0.005, and every committed conclusion holds on full windows. ~80 %.
+- **P2 (length-matched Gini):** noisier weights in shorter windows spread the
+  contributions, so part of the gini_y fall is length. The matched naive ->
+  expert |dgini_y| is < 0.6x the full-window one. ~55 %. It stays
+  p < 0.05 at n = 10. ~50 %.
+- **P3 (length-matched CC1):** still no BH-surviving naive -> expert change.
+  ~80 %. The matched delta is more positive than the full-window one in most
+  animal-pairs (the full expert window is shorter, so lower CC by length).
+  ~60 %.
+- **P4 (length-matched IFI):** no BH-surviving change. ~85 %.
+- **P5 (position removal inside the folds):** held-out CC1 falls in most
+  triangle cells, median fall > 0.02. ~55 %. Animal-level CC1 > 0 survives in
+  all three triangle pairs. ~65 %.
+- **P6 (cross-loadings):** where both epochs have significant units, the
+  Jaccard of the q < 0.05 sets exceeds its independent-set expectation in
+  > 2/3 of animal-pair-transitions. ~70 % (informed by animal 1).
+- **Falsifier:** a full-window result already flips under P1 (then the input
+  or C1/C3 moved it, and every later comparison must be read against the
+  re-run, not against 09-18).
+
 ## 2026-09-26 (d) — committed partial CCA re-run with fold-wise partialling
 
 The fix: confounds (other areas' PC scores) are now partialled INSIDE each CV

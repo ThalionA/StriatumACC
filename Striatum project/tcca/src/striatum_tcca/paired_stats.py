@@ -89,3 +89,26 @@ def fdr_bh(pvals, q: float = 0.05) -> np.ndarray:
     out = np.zeros_like(p, dtype=bool)
     out[finite] = out_f
     return out
+
+
+# Ported verbatim from tom_cca paired_stats (9cc07c2) on 2026-10-08.
+def bh_q(pvals) -> np.ndarray:
+    """Benjamini-Hochberg adjusted p-values (q-values) over the finite p-values.
+
+    q_(i) = min over j >= i of (m / j) p_(j), capped at 1, with m the number of finite tests;
+    non-finite p-values stay NaN and do not count toward m. ``bh_q(p) <= q`` is the same set
+    as ``fdr_bh(p, q)`` (2026-09-23, paper statistics table)."""
+    p = np.asarray(pvals, dtype=float)
+    out = np.full(p.shape, np.nan)
+    finite = np.isfinite(p)
+    if not np.any(finite):
+        return out
+    p_f = p[finite]
+    m = p_f.size
+    order = np.argsort(p_f)
+    scaled = p_f[order] * m / np.arange(1, m + 1)
+    q_sorted = np.minimum.accumulate(scaled[::-1])[::-1]
+    q_f = np.empty(m)
+    q_f[order] = np.minimum(q_sorted, 1.0)
+    out[finite] = q_f
+    return out

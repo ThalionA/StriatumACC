@@ -23,7 +23,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import numpy as np
-
 from scipy.signal import lfilter
 
 from . import core, lagged, membership, partial, position_residual, subspace
@@ -213,6 +212,20 @@ def _split_half_angles(X, Y, groups, k, d_use, seed):
             _max_angle(wx1, wx2, 1), _max_angle(wy1, wy2, 1))
 
 
+def window_residuals(X, Y, groups, Z=None, pos=None, n_pos: int = 50):
+    """The whole-window residuals every IN-SAMPLE readout of :func:`window_subspace` sees:
+    position-locked means removed with leave-one-trial-out maps (``pos`` given), then Z
+    partialled out with an intercept. Held-out CC never uses these (see
+    :func:`_heldout_perdim_cv`)."""
+    if pos is not None:
+        pos = np.asarray(pos, dtype=float)
+        X, Y = (position_residual.residualise(M, pos, groups, n_pos) for M in (X, Y))
+        Z = position_residual.residualise(Z, pos, groups, n_pos) if Z is not None else None
+    if Z is None:
+        return X, Y
+    return partial.partial_out(X, Z), partial.partial_out(Y, Z)
+
+
 def window_subspace(X, Y, groups, Z=None, k: int = 30, max_lag: int = 10,
                     n_shuffles: int = 30, alpha: float = 0.05,
                     n_folds: int = 5, member_q: float = 0.75,
@@ -229,14 +242,7 @@ def window_subspace(X, Y, groups, Z=None, k: int = 30, max_lag: int = 10,
     the whole window for the in-sample readouts, and inside each fold for the held-out
     CC, so the removal itself cannot leak held-out trials into training (tom_cca review
     C4, 2026-09-30). ``n_pos`` = 50 position bins = the project's 5 cm grid."""
-    if pos is not None:
-        pos = np.asarray(pos, dtype=float)
-        Xw, Yw = (position_residual.residualise(M, pos, groups, n_pos) for M in (X, Y))
-        Zw = position_residual.residualise(Z, pos, groups, n_pos) if Z is not None else None
-    else:
-        Xw, Yw, Zw = X, Y, Z
-    Xr = partial.partial_out(Xw, Zw) if Zw is not None else Xw
-    Yr = partial.partial_out(Yw, Zw) if Zw is not None else Yw
+    Xr, Yr = window_residuals(X, Y, groups, Z, pos, n_pos)
     kx = int(min(k, Xr.shape[1]))
     ky = int(min(k, Yr.shape[1]))
     Sx, cx = _scores(Xr, kx)

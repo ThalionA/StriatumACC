@@ -116,3 +116,26 @@ def test_fit_window_no_partial_keeps_common_input():
                                  partial_z=False, **kw)
     assert ws_partial is not None and ws_plain is not None
     assert ws_plain.cc[0] > ws_partial.cc[0] + 0.1
+
+
+def test_fit_window_pos_removes_shared_position_tuning():
+    """2026-10-08: two areas share position tuning and nothing else. Without ``pos``
+    the held-out CC1 reads the shared tuning; with ``pos`` it is removed inside the
+    fit and CC1 drops to the noise floor."""
+    rng = np.random.default_rng(3)
+    n_units, n_trials, per = 20, 20, 300
+    a = _animal(n_units, {"DMS": slice(0, 10), "DLS": slice(10, 20)})
+    pos = np.tile(np.linspace(0, 1, per, endpoint=False), n_trials)
+    pb = (pos * 50).astype(int)
+    tuning = rng.normal(size=(50, 1)) @ rng.normal(size=(1, n_units))     # one shared map
+    spikes = (2.0 * tuning[pb] + rng.normal(size=(pos.size, n_units))).astype(np.float32)
+    trial_idx = np.repeat(np.arange(n_trials), per).astype(float)
+    s = dataio.TemporalStreams(spikes=spikes, vel=np.full(pos.size, 10.0),
+                               trial_idx=trial_idx, pos=pos)
+    run = dataio.running_mask(s, CFG)
+    present = runner.build_present(s, run, a, CFG)
+    kw = dict(k=5, max_lag=1, n_shuffles=0, n_folds=5, min_cell_bins=100)
+    raw = runner.fit_window(present, s.trial_idx[run], "DMS", "DLS", np.arange(n_trials), CFG, **kw)
+    res = runner.fit_window(present, s.trial_idx[run], "DMS", "DLS", np.arange(n_trials), CFG,
+                            pos=s.pos[run], **kw)
+    assert raw.cc[0] > 0.5 and res.cc[0] < 0.1, (raw.cc[0], res.cc[0])
