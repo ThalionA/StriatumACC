@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>STR · Striatum–ACC Research Board</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23152c3a'/%3E%3Ctext x='16' y='21.5' font-family='system-ui,sans-serif' font-size='12.5' font-weight='700' fill='%23fff' text-anchor='middle'%3ESTR%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/source_index.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/" aria-label="Research board home">
+      <span class="mark">STR</span><span>Striatum–ACC<br><small>Research board</small></span>
+    </a>
+    <p class="nav-label">WORKSPACE</p>
+    <nav aria-label="Views" id="views">
+      <button type="button" data-view="all" class="selected" aria-current="page">Research <span id="count-all"></span></button>
+      <button type="button" data-view="question">Questions</button>
+      <button type="button" data-view="task">Analyses &amp; tasks</button>
+      <button type="button" data-view="idea">Extensions &amp; ideas</button>
+      <button type="button" data-view="meeting">Meetings &amp; audits</button>
+      <button type="button" data-view="decisions">Needs your decision <span id="count-decisions"></span></button>
+      <button type="button" data-view="changed">Changed since last look <span id="count-changed"></span></button>
+      <button type="button" data-view="parked">Parked / Retracted</button>
+      <button type="button" data-view="run">Runs</button>
+      <button type="button" data-view="machine">Machines</button>
+    </nav>
+    <button type="button" id="mark-seen" class="link-button">Mark all as seen</button>
+    <div class="sidebar-bottom">
+      <p>One integrated record.<br>For you and your agents.</p>
+      <a href="/static/agent-guide.txt" target="_blank" rel="noopener noreferrer">Agent access &amp; API</a>
+      <button type="button" id="export" class="link-button">Download full record (JSON)</button>
+      <button type="button" id="export-md" class="link-button" title="The cards currently shown, for meeting prep">Download as Markdown</button>
+    </div>
+  </aside>
+
+  <main>
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">STRIATO-CINGULATE NETWORK IN GOAL-DIRECTED LEARNING</p>
+        <h1 id="view-title">The research, integrated in view.</h1>
+      </div>
+      <button type="button" class="primary" id="add" title="Shortcut: N">+ Add to the board</button>
+    </header>
+
+    <div id="chips" class="chips" role="group" aria-label="Filter by status"></div>
+
+    <div class="toolbar">
+      <label class="search"><span class="sr-only">Search the board</span><input id="search" type="search" placeholder="Search titles, findings, figures, areas, scripts…  (/)"></label>
+      <span id="match-count" class="match-count"></span>
+      <label>Subject<select id="subject-filter"><option value="">All subjects</option></select></label>
+      <label>Group
+        <select id="group-by">
+          <option value="pillar">Research pillars (4 groups)</option>
+          <option value="thread">Question threads (a–h sections)</option>
+          <option value="subject">Subject columns (a–h)</option>
+          <option value="status">Status columns</option>
+        </select>
+      </label>
+      <label class="sort">Sort
+        <select id="sort">
+          <option value="priority">Priority &amp; hierarchy</option>
+          <option value="updated">Recently updated</option>
+          <option value="title">Title A→Z</option>
+          <option value="created">Recently created</option>
+          <option value="oldest">Oldest first</option>
+        </select>
+      </label>
+      <div class="segmented" role="group" aria-label="Layout">
+        <button type="button" data-layout="board" aria-pressed="true">Board</button>
+        <button type="button" data-layout="list" aria-pressed="false">List</button>
+      </div>
+      <label class="identity">Writing as <input id="author" maxlength="120" value="Theo" aria-label="Your name"></label>
+      <button type="button" id="refresh">Refresh</button>
+    </div>
+
+    <div class="statusline">
+      <p>Recorded status, not live job telemetry. Open a card for its figures, quantitative findings, method, and provenance.</p>
+      <span id="sync" role="status" aria-live="polite">Connecting…</span>
+    </div>
+    <p id="error" class="error" role="alert" hidden></p>
+    <section id="board" class="board" aria-label="Research board"></section>
+    <div id="list" class="list" hidden></div>
+    <p id="empty" class="empty" hidden>No matching items. Add an idea or try another search.</p>
+  </main>
+
+  <dialog id="detail" aria-labelledby="dialog-title">
+    <div class="dialog-heading">
+      <div class="dialog-title-block">
+        <p class="eyebrow" id="dialog-eyebrow">SHARED WORKSPACE</p>
+        <h2 id="dialog-title">Add to the board</h2>
+        <p class="dialog-sub"><span id="dialog-status" class="pill" hidden></span><span id="dialog-owner"></span></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="edit" class="primary" hidden>Edit</button>
+        <button type="button" id="copy-link" hidden>Copy link</button>
+        <button type="button" id="close" aria-label="Close item">Close</button>
+      </div>
+    </div>
+
+    <div class="detail-grid">
+      <div class="detail-main">
+        <section id="read-view" aria-label="Card details">
+          <form id="quick-form" class="quick-status">
+            <label>Status <select name="status" id="quick-status"></select></label>
+            <label id="quick-resume-label" hidden>Reason to resume (record Theo’s instruction)<input name="resume_reason" maxlength="2000"></label>
+            <button type="submit" id="quick-resume-save" hidden>Resume</button>
+          </form>
+          <p id="quick-error" class="error" role="alert" hidden></p>
+          <section id="read-figures" class="hero-figures" aria-label="Figures" hidden></section>
+          <section id="read-result" class="callout next"><h3>Headline takeaway</h3><div class="body notes"></div></section>
+          <p id="read-checked" class="muted"></p>
+          <section id="read-decision" class="callout decision"><h3>Decision needed</h3><div class="body notes"></div></section>
+          <section class="notes-section">
+            <h3 id="read-notes-heading" class="section-heading">Figure legend &amp; method</h3>
+            <div id="read-notes" class="notes"></div>
+          </section>
+          <section id="read-next" class="callout next"><h3>Next useful step</h3><div class="body notes"></div></section>
+          <section id="read-outcome" class="callout next"><h3>Decision recorded</h3><div class="body notes"></div></section>
+          <section id="read-done" class="callout next"><h3>Complete when</h3><div class="body notes"></div></section>
+          <section id="read-relations" class="sources-block" aria-label="Dependencies and related work"></section>
+          <section class="sources-block"><h3>Sources &amp; files</h3><ul id="read-sources" class="sources"></ul></section>
+          <dl id="read-meta" class="meta"></dl>
+        </section>
+
+        <form id="item-form" hidden>
+          <label>Title<input name="title" required maxlength="240" placeholder="What would you like to explore?"></label>
+          <div class="form-row">
+            <label>Type<select name="kind"><option value="idea">Idea / extension</option><option value="question">Scientific question</option><option value="task">Task / analysis</option><option value="meeting">Meeting / audit</option><option value="run">Run</option><option value="machine">Machine</option></select></label>
+            <label>Status<select name="status"><option value="proposed">Proposed</option><option value="ready">Ready</option><option value="running">Running</option><option value="checking">Needs checking</option><option value="interpreted">Interpreted</option><option value="blocked">Blocked</option><option value="parked">Parked</option></select></label>
+          </div>
+          <div class="form-row">
+            <label>Subject<select name="subject"></select></label>
+            <label>Priority<select name="priority"><option value="">Not set</option><option value="1">1 · Now</option><option value="2">2 · Next</option><option value="3">3 · Later</option></select></label>
+          </div>
+          <label>Current result<textarea name="result" rows="4" maxlength="12000" placeholder="Latest supported finding and its material limitation"></textarea></label>
+          <label>Last verified / reported<input name="checked_at" maxlength="40" placeholder="2026-11-27T17:35:00+00:00 (state what was checked in the result)"></label>
+          <label>Notes / question<textarea name="summary" rows="8" maxlength="30000" placeholder="The question, context, meeting notes or idea. Plain text; lines starting “- ” become bullets; links can go in Sources below."></textarea></label>
+          <label>Next useful step<textarea name="next_step" rows="2" maxlength="10000" placeholder="What would move this forward?"></textarea></label>
+          <label>Decision needed<textarea name="decision" rows="2" maxlength="10000" placeholder="Leave empty unless there is a concrete choice to make."></textarea></label>
+          <label>Decision recorded<textarea name="decision_outcome" rows="2" maxlength="12000" placeholder="Record who decided, when and why; clear Decision needed when resolved"></textarea></label>
+          <label>Complete when<textarea name="done_when" rows="3" maxlength="12000" placeholder="Evidence or decision that closes this card"></textarea></label>
+          <label>Related question / task<select name="parent_id"></select></label>
+          <label>Machine<select name="machine_id"></select></label>
+          <label>Add prerequisite<select id="dependency-picker"></select></label>
+          <label>Prerequisite card IDs<textarea name="depends_on" rows="2" placeholder="One ID per line; use the selector above. Remove a line to unlink."></textarea></label>
+          <label>Owner<input name="owner" maxlength="120" placeholder="Person or agent responsible"></label>
+          <label>Sources / evidence<textarea name="source" rows="3" maxlength="10000" placeholder="Repository paths or https:// links, one per line"></textarea></label>
+          <label id="resume-label" hidden>Reason to resume parked work<input name="resume_reason" maxlength="2000" placeholder="Record Theo’s instruction to resume"></label>
+          <p id="item-meta" class="muted"></p>
+          <p id="merge-note" class="notice" role="status" hidden></p>
+          <p id="save-error" class="error" role="alert" hidden></p>
+          <div class="form-actions">
+            <button class="primary" type="submit" id="save">Save item</button>
+            <button type="button" id="cancel">Cancel</button>
+          </div>
+        </form>
+      </div>
+
+      <section class="conversation" aria-label="Discussion and history">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" id="tab-discussion" aria-controls="panel-discussion" aria-selected="true">Discussion (<span id="comment-count">0</span>)</button>
+          <button type="button" role="tab" id="tab-history" aria-controls="panel-history" aria-selected="false">History</button>
+        </div>
+        <div id="panel-discussion" role="tabpanel" aria-labelledby="tab-discussion">
+          <p class="muted">Comments stay attached to the work. Use proposals and pushback to keep disagreements visible.</p>
+          <div id="comments"></div>
+          <form id="comment-form">
+            <label>Contribution<select name="kind"><option value="comment">Comment</option><option value="proposal">Proposed edit</option><option value="pushback">Pushback</option><option value="meeting">Meeting note</option></select></label>
+            <label>Your contribution<textarea name="body" rows="4" required maxlength="30000" placeholder="Add context, a correction or a different interpretation…"></textarea></label>
+            <p id="comment-error" class="error" role="alert" hidden></p>
+            <button type="submit">Post contribution</button>
+          </form>
+          <p id="new-comment-hint" class="muted">Save this item to start its discussion.</p>
+        </div>
+        <div id="panel-history" role="tabpanel" aria-labelledby="tab-history" hidden><div id="history"></div></div>
+      </section>
+    </div>
+  </dialog>
+
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

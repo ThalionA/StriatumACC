@@ -49,13 +49,15 @@ def split_half_angles(
     d: int,
     n_splits: int = 10,
     seed: int = 0,
+    confound: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Within-epoch noise floor: principal angle between split-half subspaces.
 
     Repeatedly splits the trials in two, fits CCA on each half, and measures
-    the principal angles between the two canonical subspaces. The mean over
-    splits is the angle expected from sampling noise alone -- the baseline that
-    genuine cross-epoch reorientation must exceed.
+    the principal angles between the two canonical subspaces. When ``confound``
+    is supplied ``(n_trials, n_bins, q)``, it is partialled out *inside* each
+    split half independently (matching :func:`core.cca_cv`), preventing full-
+    epoch partial projection from coupling the two halves.
 
     Returns
     -------
@@ -69,8 +71,16 @@ def split_half_angles(
         h1, h2 = perm[: n_tr // 2], perm[n_tr // 2:]
         if h1.size < 2 or h2.size < 2:
             continue
-        c1 = core.cca_fit(_flatten(scores_x[h1]), _flatten(scores_y[h1]))
-        c2 = core.cca_fit(_flatten(scores_x[h2]), _flatten(scores_y[h2]))
+        x1, y1 = _flatten(scores_x[h1]), _flatten(scores_y[h1])
+        x2, y2 = _flatten(scores_x[h2]), _flatten(scores_y[h2])
+        if confound is not None:
+            z1, z2 = _flatten(confound[h1]), _flatten(confound[h2])
+            x1, _ = core._fold_residuals(x1, x1, z1, z1)
+            y1, _ = core._fold_residuals(y1, y1, z1, z1)
+            x2, _ = core._fold_residuals(x2, x2, z2, z2)
+            y2, _ = core._fold_residuals(y2, y2, z2, z2)
+        c1 = core.cca_fit(x1, y1)
+        c2 = core.cca_fit(x2, y2)
         dd = min(d, c1.A.shape[1], c2.A.shape[1])
         if dd < 1:
             continue

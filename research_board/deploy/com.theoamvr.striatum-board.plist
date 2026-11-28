@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>com.theoamvr.striatum-board</string>
+  <!-- StriatumACC research board, Tailscale address only. Installed by research_board/deploy.sh. -->
+  <key>ProgramArguments</key><array>
+    <string>/opt/homebrew/bin/python3</string>
+    <string>/Users/theoamvr/Library/Application Support/striatum-board/app/server.py</string>
+    <string>--db</string><string>/Users/theoamvr/Library/Application Support/striatum-board/board.sqlite3</string>
+    <string>--host</string><string>100.71.46.21</string>
+    <string>--port</string><string>8772</string>
+    <string>--seed</string><string>/Users/theoamvr/Library/Application Support/striatum-board/app/seed.json</string>
+  </array>
+  <key>WorkingDirectory</key><string>/Users/theoamvr/Library/Application Support/striatum-board/app</string>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>Umask</key><integer>63</integer>
+  <key>StandardOutPath</key><string>/Users/theoamvr/Library/Logs/striatum-board.log</string>
+  <key>StandardErrorPath</key><string>/Users/theoamvr/Library/Logs/striatum-board.log</string>
+</dict></plist>

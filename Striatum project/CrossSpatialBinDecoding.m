@@ -32,14 +32,10 @@ for ianimal = 1:n_animals
     lick_rate = licks ./ durations;
     velocity = (4 * 1.25) ./ durations; 
     
-    % LP via shared helper. Original convention here was "7 strictly
-    % consecutive trials with z_err <= -2"; we map that to lp_window=7,
-    % lp_min_consecutive=7. Truncate the trace to n_trials first so the
-    % helper sees the same data the inline version did.
+    % LP via shared helper using canonical project_cfg parameters (10-trial window, 7 passing).
     pd_view = preprocessed_data(ianimal);
     pd_view.zscored_lick_errors = pd_view.zscored_lick_errors(1:n_trials);
-    lp = find_learning_points(pd_view, struct( ...
-        'lp_z_threshold', -2, 'lp_window', 7, 'lp_min_consecutive', 7));
+    lp = find_learning_points(pd_view, cfg);
 
     clean_data(ianimal).neural = preprocessed_data(ianimal).spatial_binned_fr_all(:, :, 1:n_trials);
     clean_data(ianimal).lick_rate = lick_rate'; 

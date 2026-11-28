@@ -36,12 +36,10 @@ for ianimal = 1:n_animals
     lick_rate = licks ./ durations;
     velocity = (4 * 1.25) ./ durations; 
     
-    % LP via shared helper. Original convention here was "7 strictly
-    % consecutive trials with z_err <= -2".
+    % LP via shared helper using canonical project_cfg parameters (10-trial window, 7 passing).
     pd_view = preprocessed_data(ianimal);
     pd_view.zscored_lick_errors = pd_view.zscored_lick_errors(1:n_trials);
-    lp = find_learning_points(pd_view, struct( ...
-        'lp_z_threshold', -2, 'lp_window', 7, 'lp_min_consecutive', 7));
+    lp = find_learning_points(pd_view, cfg);
     
     % Clip space to max_bin
     n_bins_actual = min(size(preprocessed_data(ianimal).spatial_binned_fr_all, 2), cfg.max_bin);
@@ -72,15 +70,8 @@ else
         n_trials = clean_data(ianimal).n_trials;
         lp = clean_data(ianimal).lp;
         
-        % Define Trial Epochs: Naive, Pre-LP, Post-LP
-        epochs = cell(1, 3);
-        epochs{1} = 1:min(10, n_trials); 
-        if ~isnan(lp)
-            ep2 = (lp-10):(lp-1); epochs{2} = ep2(ep2 >= 1); 
-            ep3 = (lp+1):(lp+10); epochs{3} = ep3(ep3 <= n_trials); 
-        else
-            epochs{2} = []; epochs{3} = [];
-        end
+        % Define Trial Epochs via canonical helper: Naive, Pre-LP, Post-LP
+        epochs = epoch_indices(lp, n_trials, cfg);
         
         for i_reg = 1:numel(cfg.regions)
             region = cfg.regions{i_reg};

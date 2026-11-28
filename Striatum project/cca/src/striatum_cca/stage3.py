@@ -94,8 +94,9 @@ def analyse_subspace(prepared: pipeline.PreparedPair, cfg=config.DEFAULT) -> Pai
         sc_y = membership.structure_coefficients(sy, comp_y, fit.B, dd)
         contrib_x = membership.subspace_contribution(sc_x)
         contrib_y = membership.subspace_contribution(sc_y)
+        cv_sx, cv_sy, z = pipeline.epoch_inputs(prepared, epoch)
         sha_x, sha_y = subspace.split_half_angles(
-            sx, sy, comp_x, comp_y, dd, seed=cfg.cv_seed
+            cv_sx, cv_sy, comp_x, comp_y, dd, seed=cfg.cv_seed, confound=z
         )
 
         epochs[epoch] = EpochSubspace(

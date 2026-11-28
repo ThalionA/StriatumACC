@@ -146,6 +146,27 @@ PANELS: list[tuple[str, Path | None, str]] = [
      "TCA with vs without per-area unit balancing"),
     ("SuppS3_CCA_contrasts",                 TFIG / "grid_contrasts.png",
      "Temporal CCA: plain vs partial, FS, bin size"),
+    # ---------------- 2026-11 Integrative & Verification Panels ----------------
+    ("Fig1E_RL_exposure_and_dt_audit",       RFIG / "fig_rl_audit_exposure_and_dt.png",
+     "RL exposure-matched (dt) CV gain & dt=1/v-controlled neural encoding"),
+    ("Fig1E_RL_model_ladder_real",           RFIG / "fig_model_ladder_real.png",
+     "Real-data nested forward TD-RL model ladder (16 mice)"),
+    ("Fig1F_DIRL_hybrid_neural_bridge",      RFIG / "fig_dirl_hybrid_neural_bridge.png",
+     "Dynamic Inverse RL (Pillow et al.) & Multi-Memory Hybrid (Eckstein et al. 2026) behavioral & neural bridge"),
+    ("Fig2E_within_epoch_decoding_audit",    FIG / "Within_Epoch_Decoding_Comparison.png",
+     "Within-epoch vs session-global LOO decoding, k*dt occupancy correction, and modulation classes"),
+    ("Fig2F_engaged_vs_disengaged_state",    FIG / "Engaged_vs_Disengaged_State.png",
+     "Within-session Engaged Expert vs Post-DP Disengaged spatial decoding, reliability & TCA C3 collapse"),
+    ("Fig3A_TCA_rank3_separate_groups",      FIG / "TCA_Groups_Rank3.png",
+     "Separate-group CV-selected Rank-3 TCA (Task vs Control 1)"),
+    ("Fig3B_TCA_rank3_coherence_audit",      FIG / "TCA_Rank3_Coherence_Audit.png",
+     "Rank-3 TCA per-mouse area loadings, Khatri-Rao full-session projection + 10,000-draw LP-shuffle null, and leak-free LOO ablation"),
+    ("Fig3G_unified_unit_integration",       FIG / "Unified_Unit_Functional_Integration.png",
+     "Unified 2,030-unit functional integration across modulation classes, Rank-3 TCA, DIRL & communication hubs"),
+    ("Fig4B_tcca_length_matched",            TFIG / "length_matched_naive_expert.png",
+     "Equal-length & position-residualised temporal CCA across Naive and Expert"),
+    ("Fig4D_gini_desparsification",          TFIG / "gini_desparsification.png",
+     "Active-unit fraction and rate Gini desparsification across learning"),
 ]
 
 

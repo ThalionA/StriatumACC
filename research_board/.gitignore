@@ -1,0 +1,7 @@
+__pycache__/
+runtime/
+static/evidence/
+static/source_index.js
+static/evidence_manifest.json
+*.sqlite3
+*.sqlite3-*

@@ -6,7 +6,7 @@ to refresh. Panels are candidates for the layout — several do not yet show wha
 the narrative claims, and three of the analyses are refuted; see
 `FIGURE_PLAN_AUDIT.md` before writing any caption.
 
-**40 panels collected · 6 have no figure yet · 0 expected file missing**
+**50 panels collected · 6 have no figure yet · 0 expected file missing**
 
 ## Collected
 
@@ -52,6 +52,16 @@ the narrative claims, and three of the analyses are refuted; see
 | `SuppS1_bin_size_comparison` | `Striatum project/figures/compare_bin_sizes.png` | svg+png | 2.5 cm vs 5 cm spatial binning decision |
 | `SuppS2_TCA_balance_comparison` | `Striatum project/figures/tca_balance_comparison.png` | svg+png | TCA with vs without per-area unit balancing |
 | `SuppS3_CCA_contrasts` | `Striatum project/tcca/figures/grid_contrasts.png` | svg+png | Temporal CCA: plain vs partial, FS, bin size |
+| `Fig1E_RL_exposure_and_dt_audit` | `Striatum project/rl_model/figures/fig_rl_audit_exposure_and_dt.png` | svg+png | RL exposure-matched (dt) CV gain & dt=1/v-controlled neural encoding |
+| `Fig1E_RL_model_ladder_real` | `Striatum project/rl_model/figures/fig_model_ladder_real.png` | svg+png | Real-data nested forward TD-RL model ladder (16 mice) |
+| `Fig1F_DIRL_hybrid_neural_bridge` | `Striatum project/rl_model/figures/fig_dirl_hybrid_neural_bridge.png` | svg+png | Dynamic Inverse RL (Pillow et al.) & Multi-Memory Hybrid (Eckstein et al. 2026) behavioral & neural bridge |
+| `Fig2E_within_epoch_decoding_audit` | `Striatum project/figures/Within_Epoch_Decoding_Comparison.png` | svg+png | Within-epoch vs session-global LOO decoding, k*dt occupancy correction, and modulation classes |
+| `Fig2F_engaged_vs_disengaged_state` | `Striatum project/figures/Engaged_vs_Disengaged_State.png` | svg+png | Within-session Engaged Expert vs Post-DP Disengaged spatial decoding, reliability & TCA C3 collapse |
+| `Fig3A_TCA_rank3_separate_groups` | `Striatum project/figures/TCA_Groups_Rank3.png` | svg+png | Separate-group CV-selected Rank-3 TCA (Task vs Control 1) |
+| `Fig3B_TCA_rank3_coherence_audit` | `Striatum project/figures/TCA_Rank3_Coherence_Audit.png` | svg+png | Rank-3 TCA per-mouse area loadings, Khatri-Rao full-session projection + 10,000-draw LP-shuffle null, and leak-free LOO ablation |
+| `Fig3G_unified_unit_integration` | `Striatum project/figures/Unified_Unit_Functional_Integration.png` | svg+png | Unified 2,030-unit functional integration across modulation classes, Rank-3 TCA, DIRL & communication hubs |
+| `Fig4B_tcca_length_matched` | `Striatum project/tcca/figures/length_matched_naive_expert.png` | svg+png | Equal-length & position-residualised temporal CCA across Naive and Expert |
+| `Fig4D_gini_desparsification` | `Striatum project/tcca/figures/gini_desparsification.png` | svg+png | Active-unit fraction and rate Gini desparsification across learning |
 
 ## No figure yet (illustration or unbuilt analysis)
 

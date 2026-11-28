@@ -1,7 +1,7 @@
-function idx = epoch_indices(lp, n_trials, cfg)
+function [idx, has_overlap] = epoch_indices(lp, n_trials, cfg)
 % EPOCH_INDICES Naive / Intermediate / Expert trial indices around a learning point.
 %
-%   idx = epoch_indices(lp, n_trials, cfg)
+%   [idx, has_overlap] = epoch_indices(lp, n_trials, cfg)
 %
 % INPUTS
 %   lp       - scalar learning point (NaN for non-learners)
@@ -36,6 +36,8 @@ function idx = epoch_indices(lp, n_trials, cfg)
     if ~isfield(cfg, 'naive_start'),      cfg.naive_start = 1;       end
     if ~isfield(cfg, 'expert_starts_at'), cfg.expert_starts_at = 'lp'; end
     if ~isfield(cfg, 'naive_split'),      cfg.naive_split = [];      end
+    if ~isfield(cfg, 'disallow_overlap'), cfg.disallow_overlap = false; end
+    has_overlap = false;
 
     w = cfg.trials_per_epoch;
     split = cfg.naive_split;
@@ -78,6 +80,13 @@ function idx = epoch_indices(lp, n_trials, cfg)
     pre_end   = lp - 1;
     if pre_start >= 1 && pre_end <= n_trials && pre_end >= pre_start
         idx{k + 1} = pre_start : pre_end;
+        naive_all = [idx{1:k}];
+        if ~isempty(intersect(naive_all, idx{k + 1}))
+            has_overlap = true;
+            if cfg.disallow_overlap
+                idx{k + 1} = setdiff(idx{k + 1}, naive_all, 'stable');
+            end
+        end
     end
 
     % Expert: w trials starting at LP (or at LP+1 in the MI-style convention)

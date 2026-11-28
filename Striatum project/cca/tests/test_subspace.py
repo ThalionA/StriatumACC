@@ -49,3 +49,21 @@ def test_split_half_angle_small_for_stable_subspace():
     comp = np.eye(k)
     ang_x, _ = subspace.split_half_angles(sx, sy, comp, comp, d=1, n_splits=8)
     assert ang_x[0] < np.pi / 4          # well below orthogonal
+
+
+def test_split_half_angles_partials_confound_within_each_half():
+    rng = np.random.default_rng(42)
+    n_tr, n_bins, k, q = 10, 30, 5, 8
+    z = rng.standard_normal((n_tr, n_bins, q))
+    wx = rng.standard_normal((q, k))
+    wy = rng.standard_normal((q, k))
+    # X and Y are coupled ONLY via confound z plus independent noise
+    sx = z @ wx + 0.5 * rng.standard_normal((n_tr, n_bins, k))
+    sy = z @ wy + 0.5 * rng.standard_normal((n_tr, n_bins, k))
+    comp = np.eye(k)
+    ang_within, _ = subspace.split_half_angles(
+        sx, sy, comp, comp, d=1, n_splits=10, seed=7, confound=z
+    )
+    # Once z is partialled out within each half, only independent noise remains -> large angle
+    assert ang_within[0] > 0.45
+

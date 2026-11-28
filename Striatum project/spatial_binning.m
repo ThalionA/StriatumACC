@@ -33,16 +33,24 @@ function spatial_binned_data = spatial_binning(corridorData, bin_edges, num_bins
         
         % This line caused the error (now protected by the check above)
         trial_times_zeroed = corridorData.trial_times{itrial} - corridorData.trial_times{itrial}(1);
+        if numel(trial_times_zeroed) > 1
+            dt_frame_sec = median(diff(trial_times_zeroed)) / 1000;
+            if ~(isfinite(dt_frame_sec) && dt_frame_sec > 0)
+                dt_frame_sec = 1 / 60;
+            end
+        else
+            dt_frame_sec = 1 / 60;
+        end
         
         for ibin = 1:num_bins
             idx_in_bin = (bin_idx == ibin);
-            if any(idx_in_bin) && sum(idx_in_bin) > 1
+            if any(idx_in_bin)
                 % Compute total licks
                 spatial_binned_data.licks(itrial, ibin) = sum(corridorData.trial_licks{itrial}(idx_in_bin));
                 
-                % Compute durations
+                % Compute durations: k * dt instead of (k - 1) * dt (fixes speed-dependent rate inflation)
                 bin_times = trial_times_zeroed(idx_in_bin);
-                spatial_binned_data.durations(itrial, ibin) = (bin_times(end) - bin_times(1)) / 1000;
+                spatial_binned_data.durations(itrial, ibin) = (bin_times(end) - bin_times(1)) / 1000 + dt_frame_sec;
                 
                 % (Optional: You can keep or remove the pause)
                 if spatial_binned_data.durations(itrial, ibin) <= 0
