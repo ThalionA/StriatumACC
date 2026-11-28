@@ -23,6 +23,7 @@
 #   arms        evolution / decoding / reliability / CCA / behaviour ~4 min/cohort
 #   distance    the shank-distance control for cross-area coupling     ~30 s/cohort
 #   psi         phase-slope index; RE-READS the voltage exports        ~25 s/file
+#   coherence   inter-area coherence by corridor window and epoch; RE-READS voltage ~1 min/animal
 #   coupling    theta/gamma PAC + envelope coupling; RE-READS voltage   unmeasured
 #   mi          infotheory: trial caches, spike MI, LFP MI (../infotheory) unmeasured
 #   contrast    task vs control, BH-FDR within arm (needs BOTH)      seconds
@@ -42,7 +43,7 @@ FROM=""
 ONLY=""
 JOBS=5
 LIST=0
-STEPS=(inventory identity bandpower validate arms distance psi coupling mi contrast plots)
+STEPS=(inventory identity bandpower validate arms distance psi coherence coupling mi contrast plots)
 
 usage() { sed -n '2,40p' "$0" | sed 's/^# \{0,1\}//'; }
 
@@ -115,6 +116,9 @@ run() {
         if [[ -f results/lfp_psi_task.csv ]]; then
           run $PY scripts/plot_lfp_psi.py
         fi
+        if [[ -f results/lfp_coherence_task.csv ]]; then
+          run $PY scripts/plot_lfp_coherence.py
+        fi
         if [[ -f ../infotheory/results/lfp_mi_features_task.csv ]]; then
           run $PY ../infotheory/scripts/plot_lfp_mi.py
         fi
@@ -137,6 +141,7 @@ run() {
             arms)      run $PY scripts/run_lfp_arms.py --jobs $((JOBS + 1)) --cohort $c ;;
             distance)  run $PY scripts/run_lfp_distance_control.py --cohort $c ;;
             psi)       run $PY scripts/run_lfp_psi.py --cohort $c ;;
+            coherence) run $PY scripts/run_lfp_coherence.py --cohort $c ;;
             coupling)  run $PY scripts/run_lfp_coupling.py --cohort $c ;;
             mi)
               run $PY ../infotheory/scripts/extract_trials.py --cohort $c

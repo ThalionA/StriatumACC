@@ -99,7 +99,7 @@ def lfp_file_for(mouse: int, probe: str, cohort) -> Path:
 
 
 def read_trial_signals(z, cohort, *, min_samples: int,
-                       min_channels: int = MIN_CHANNELS):
+                       min_channels: int = MIN_CHANNELS, min_areas: int = 2):
     """``(chans, {trial index: {(area, reference): signal}}, seconds)``.
 
     Only the corridor samples of each usable trial (good, engaged and covered:
@@ -111,7 +111,9 @@ def read_trial_signals(z, cohort, *, min_samples: int,
     t0 = time.time()
     mouse, probe = int(z["mouse_id"]), str(z["probe"])
     chans = area_channels(z, min_channels)
-    if len(chans) < 2:
+    # Two areas for within-probe pairs (PSI, coupling); coherence also pairs a
+    # single-area probe (1105 visual: V1 only) with the other probe.
+    if len(chans) < min_areas:
         return chans, {}, time.time() - t0
 
     path = lfp_file_for(mouse, probe, cohort)
