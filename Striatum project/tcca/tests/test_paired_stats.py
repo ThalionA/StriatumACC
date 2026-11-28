@@ -128,3 +128,13 @@ def test_welch_t_does_not_assume_equal_variance():
     welch = paired_stats.welch_t(a, b)
     student = float(stats.ttest_ind(a, b, equal_var=True).pvalue)
     assert not np.isclose(welch, student, rtol=1e-3)
+
+
+def test_bh_q_selects_the_same_set_as_fdr_bh_and_skips_nan():
+    rng = np.random.default_rng(0)
+    p = rng.uniform(size=40) ** 3
+    q = paired_stats.bh_q(p)
+    for alpha in (0.01, 0.05, 0.2):
+        assert np.array_equal(q <= alpha, paired_stats.fdr_bh(p, alpha))
+    q2 = paired_stats.bh_q(np.array([0.01, np.nan, 0.04]))
+    assert np.isnan(q2[1]) and np.allclose(q2[[0, 2]], [0.02, 0.04])

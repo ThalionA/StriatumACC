@@ -35,6 +35,65 @@ the two share no trials. Paired t at the animal level.
 - **Lesson:** a fixed early-vs-late contrast assumes the change is monotonic.
   Plot the per-trial mean before choosing the contrast or the model family.
 
+## 2026-10-08 — tcca after the tom_cca sync: current input, length-matched epochs, position removal, cross-loadings
+
+Registered before the full runs (branch `tcca-tom-sync`). Committed state
+(2026-09-18, b25 / FS-excl / partial, n = 10 learners): no naive -> expert CC1
+change; IFI nulls; gini_y falls -0.108 (10/10, p = 0.002) and gini_y_conn
+-0.094 (p = 0.002), while CCA-free gini_pearson_y does not move (p = 0.63);
+controls (yoked LP 46, n = 4) fall by the same amount. Membership turnover
+(raw-weight top-quartile Jaccard) near chance. Naive windows hold a median 20 %
+more running bins than expert ones (0.71-1.22). Already seen before
+registering: one animal (1), triangle pairs only -- CC1 moves <= 0.0003 under
+C1 + the 09-26 input, and its DMS cross-loading sets overlap at Jaccard
+0.42-0.64 vs 0.11-0.18 chance.
+- **P1 (full windows, current input + C1/C3):** median |dCC1| per cell
+  <= 0.005, and every committed conclusion holds on full windows. ~80 %.
+- **P2 (length-matched Gini):** noisier weights in shorter windows spread the
+  contributions, so part of the gini_y fall is length. The matched naive ->
+  expert |dgini_y| is < 0.6x the full-window one. ~55 %. It stays
+  p < 0.05 at n = 10. ~50 %.
+- **P3 (length-matched CC1):** still no BH-surviving naive -> expert change.
+  ~80 %. The matched delta is more positive than the full-window one in most
+  animal-pairs (the full expert window is shorter, so lower CC by length).
+  ~60 %.
+- **P4 (length-matched IFI):** no BH-surviving change. ~85 %.
+- **P5 (position removal inside the folds):** held-out CC1 falls in most
+  triangle cells, median fall > 0.02. ~55 %. Animal-level CC1 > 0 survives in
+  all three triangle pairs. ~65 %.
+- **P6 (cross-loadings):** where both epochs have significant units, the
+  Jaccard of the q < 0.05 sets exceeds its independent-set expectation in
+  > 2/3 of animal-pair-transitions. ~70 % (informed by animal 1).
+- **Falsifier:** a full-window result already flips under P1 (then the input
+  or C1/C3 moved it, and every later comparison must be read against the
+  re-run, not against 09-18).
+- **Outcome (same day; details in `Striatum project/tcca/NOTES.md` 2026-10-08):**
+  - **P1 half right, falsifier fired once.** Windows identical in every cell
+    of every config (the 09-26 input changed nothing tcca reads); plain-CCA
+    configs moved by <= 0.003. But float64 z-scoring (C1) moved 7-8 partial
+    cells per config by up to 0.74, all in animals 2 and 5 (226-237 units,
+    rank-deficient windows): the 09-18 values there were single-precision
+    artefacts (float64 is stable to 1e-4 input noise). Pooled CC1/IFI/Gini
+    conclusions held, but the CCA-free gini_pearson_y now falls too (C3):
+    b25 -0.062, p 0.065; b10 -0.063, p 0.020 (was -0.017, p 0.63).
+  - **P2 falsified.** Length matching barely moves anything: the length term
+    is <= 0.014 everywhere; gini_y matched -0.066 vs full -0.061 (median),
+    10/10, p 0.002, q 0.023. The Gini fall is not window length.
+  - **P3 held; P3b falsified.** No CC1 change in any config; the matched
+    delta was more positive in only 0.44 of 36 animal-pairs.
+  - **P4 held.** No IFI change, matched, in any config.
+  - **P5a falsified, P5b held.** Position removal lowers triangle CC1 by a
+    median 0.009 (67 % of cells), not > 0.02 -- but unevenly: DMS-DLS halves
+    (animal median 0.102 -> 0.052), DLS-ACC does not move. CC1 > 0 in every
+    animal of all three pairs, at the signed-rank floor.
+  - **P6 held (just).** Cross-loading member sets overlap above chance in
+    71 % of side-transitions (median J 0.34 vs 0.05), animal-level p
+    0.02-0.04 per transition. Controls are as stable (J 0.45).
+  - **Lesson:** I registered a mechanism for P2 (noisy weights in short
+    windows) without first measuring the size of the length effect at OUR
+    window sizes; one smoke cell (-0.05 CC1) anchored it. Measure the effect
+    on the real distribution before predicting its sign on a contrast.
+
 ## 2026-09-26 (d) — committed partial CCA re-run with fold-wise partialling
 
 The fix: confounds (other areas' PC scores) are now partialled INSIDE each CV

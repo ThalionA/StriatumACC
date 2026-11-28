@@ -12,6 +12,8 @@ between drivers (epoch trial-windows vs engagement periods).
 
 from __future__ import annotations
 
+import dataclasses
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 
 import numpy as np
@@ -45,30 +47,94 @@ def build_present(streams: dataio.TemporalStreams, run: np.ndarray, animal, cfg,
     return present
 
 
+def cell_inputs(present: dict[str, np.ndarray], ax: str, ay: str, rows,
+                partial_z: bool = True):
+    """``(X, Y, Z)`` for one (pair, rows) cell; ``rows`` is a mask or row indices.
+
+    Z = every other present area concatenated (partial CCA control, report 2.4),
+    or None with ``partial_z=False`` (plain CCA).
+    """
+    others = [present[z][rows] for z in present if z not in (ax, ay)]
+    Z = np.concatenate(others, axis=1) if (others and partial_z) else None
+    return present[ax][rows], present[ay][rows], Z
+
+
 def fit_window(present: dict[str, np.ndarray], trial_ids_run: np.ndarray,
                ax: str, ay: str, trials_in_window: np.ndarray, cfg, *,
                k: int, max_lag: int, n_shuffles: int, n_folds: int,
                min_cell_bins: int,
-               partial_z: bool = True) -> subspace_window.WindowSubspace | None:
+               partial_z: bool = True,
+               pos: np.ndarray | None = None) -> subspace_window.WindowSubspace | None:
     """Fit ``subspace_window`` for one (pair, window) cell, or None if too sparse.
 
-    Z = every other present area concatenated (partial CCA control, report 2.4).
     ``partial_z=False`` runs plain CCA (no partialling) — the shared-drive
     contrast: plain minus partial isolates what the other areas' common input
-    contributes to the pair's apparent coupling.
+    contributes to the pair's apparent coupling. ``pos`` (the running timeline's
+    corridor fraction) removes each unit's position-locked mean inside the fit
+    (``window_subspace(pos=...)``); None keeps the raw activity.
     """
     if ax not in present or ay not in present:
         return None
     mask = np.isin(trial_ids_run, trials_in_window)
     if int(mask.sum()) < min_cell_bins:
         return None
-    Xw, Yw = present[ax][mask], present[ay][mask]
-    others = [present[z][mask] for z in present if z not in (ax, ay)]
-    Z = np.concatenate(others, axis=1) if (others and partial_z) else None
+    X, Y, Z = cell_inputs(present, ax, ay, mask, partial_z)
     return subspace_window.window_subspace(
-        Xw, Yw, trial_ids_run[mask], Z=Z, k=k, max_lag=max_lag,
+        X, Y, trial_ids_run[mask], Z=Z, k=k, max_lag=max_lag,
         n_shuffles=n_shuffles, n_folds=n_folds, seed=cfg.cv_seed,
+        pos=pos[mask] if pos is not None else None,
     )
+
+
+# ---------------------------------------------------------------------------
+# one animal's running timeline + learning-epoch windows (shared by the drivers)
+# ---------------------------------------------------------------------------
+@dataclass
+class AnimalEpochs:
+    """One animal's running, in-corridor timeline and its learning-epoch windows."""
+
+    animal: dataio.Animal
+    entry: dataio.CohortEntry
+    present: dict[str, np.ndarray]     # area -> (n_run, n_units), z-scored
+    trial_ids: np.ndarray              # (n_run,) traversal id per running bin
+    pos: np.ndarray                    # (n_run,) corridor fraction
+    vel: np.ndarray                    # (n_run,) cm/s
+    epochs: dict[str, np.ndarray]      # epoch -> the window's traversal ids
+
+
+def iter_epoch_animals(group: str, cfg, *, cohort: str = "learners",
+                       yoked_lp: int = 0, limit: int = 0,
+                       log: Callable[[str], None] = print) -> Iterator[AnimalEpochs]:
+    """Yield every animal whose three epoch windows fit, as ``run_epochs`` fits them.
+
+    ``cohort="all"`` keeps the non-learners, whose epochs sit at the learners' mean
+    learning point (``classify_cohort``): a matched TIME window, not a matched level
+    of performance. ``yoked_lp`` imposes one learning point on every animal (the
+    control-group convention; every animal then counts as a learner).
+    """
+    animals = dataio.load_animals(group=group)
+    entries, _ = dataio.classify_cohort(animals, cfg)
+    if yoked_lp:
+        entries = {aid: dataclasses.replace(e, lp=yoked_lp, role="learner")
+                   for aid, e in entries.items()}
+    keep = [a for a in animals
+            if cohort == "all" or entries[a.animal_id].role == "learner"]
+    if limit:
+        keep = keep[:limit]
+    for a in keep:
+        e = entries[a.animal_id]
+        streams = dataio.load_temporal_streams(a, cfg, period="engaged")
+        run = dataio.running_mask(streams, cfg)
+        trial_ids = streams.trial_idx[run]
+        uniq = np.unique(trial_ids)
+        ew = dataio.epoch_windows(int(e.lp), uniq.size, cfg)
+        if ew is None:
+            log(f"  animal {a.animal_id}: lp={e.lp}, {uniq.size} run-trials -> "
+                f"epochs don't fit (skip)")
+            continue
+        epochs = {ep: uniq[ix[(ix >= 0) & (ix < uniq.size)]] for ep, ix in ew.items()}
+        yield AnimalEpochs(a, e, build_present(streams, run, a, cfg), trial_ids,
+                           streams.pos[run], streams.vel[run], epochs)
 
 
 # ---------------------------------------------------------------------------

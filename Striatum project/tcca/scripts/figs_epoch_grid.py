@@ -3,7 +3,9 @@
 Six figures into figures/ as svg+png pairs (PNG longest side <= 1600 px):
 
   grid_strength_b25 / _b10 -- held-out CC1 by epoch, per config x pair
-                              (grey per-animal lines, coloured median, Wilcoxon p)
+                              (grey per-animal lines, coloured median; descriptive:
+                              epoch changes are tested on length-matched windows,
+                              figs_length_matched.py)
   grid_ifi_windows         -- pooled IFI vs integration window, 4 configs per panel
   grid_contrasts           -- matched-cell scatters: plain vs partial, FS, bin size
   grid_gini                -- corrected (partner-dependent) vs retracted Gini by epoch
@@ -64,11 +66,8 @@ def fig_strength(tag: str) -> None:
                    if any(e in v for v in pa.values()) else np.nan for e in EPOCHS]
             ax.plot(xs, med, color=PAIR_COLOR[pair], lw=2.4, marker="o", ms=5,
                     zorder=3, label="median")
-            deltas = [v["expert"] - v["naive"] for v in pa.values()
-                      if "expert" in v and "naive" in v]
-            _, _, _, p = paired_stats.wilcoxon_signed(np.array(deltas))
             ax.axhline(0, color="0.88", lw=0.8, zorder=0)
-            ax.text(0.04, 0.95, f"p={p:.2f}\nn={len(deltas)}",
+            ax.text(0.04, 0.95, f"n={len(pa)}",
                     transform=ax.transAxes, fontsize=7.5, va="top",
                     color="0.25")
             ax.set_xticks(xs)
@@ -82,8 +81,8 @@ def fig_strength(tag: str) -> None:
                 ax.set_ylabel(f"{pair}\nheld-out CC1", fontsize=9)
     bin_ms = g.BINS[tag]
     fig.suptitle(f"Held-out CC1 across learning epochs — {bin_ms} ms bins  "
-                 f"(grey: animals; colour: cohort median; p: Wilcoxon naive→expert, "
-                 f"animals-as-n)", fontsize=11)
+                 f"(grey: animals; colour: cohort median; full windows, unequal "
+                 f"lengths — no change test)", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, 0.96))
     save(fig, f"grid_strength_b{bin_ms}")
 
@@ -105,7 +104,7 @@ def _ifi_window_profiles(suffix: str) -> dict[str, dict[str, np.ndarray]]:
 def fig_ifi_windows() -> None:
     bh = defaultdict(list)  # (config, pair) -> [window_ms with a BH hit]
     for r in g._rows(g.RESULTS / "grid_ifi_windows.csv"):
-        if int(r["bh_exist"]) or int(r["bh_change"]):
+        if int(r["bh_exist"]):
             bh[(r["config"], r["pair"])].append(int(r["window_ms"]))
     fig, axes = plt.subplots(3, 2, figsize=(10.5, 8.2), sharey=True)
     for j, tag in enumerate(g.BINS):
@@ -219,14 +218,6 @@ def fig_gini() -> None:
         med = [float(np.nanmedian([v[e] for v in per.values() if e in v]))
                for e in EPOCHS]
         ax.plot(xs, med, color="#0072B2", lw=2.4, marker="o", ms=5, zorder=3)
-        by_an = defaultdict(list)
-        for (an, _), v in per.items():
-            if "naive" in v and "expert" in v:
-                by_an[an].append(v["expert"] - v["naive"])
-        _, _, _, p = paired_stats.wilcoxon_signed(
-            np.array([np.median(v) for v in by_an.values()]))
-        ax.text(0.04, 0.95, f"naive→expert p={p:.2f}", transform=ax.transAxes,
-                fontsize=8.5, va="top", color="0.25")
         ax.set_xticks(xs)
         ax.set_xticklabels(["naive", "interm.", "expert"], fontsize=9)
         ax.set_title(label, fontsize=9.5)

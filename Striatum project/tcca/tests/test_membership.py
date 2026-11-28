@@ -269,3 +269,83 @@ def _planted_pair(seed=0, n=3000, kx=10, ky=8):
     from tom_cca import core
     rng = np.random.default_rng(seed)
     lat = rng.standard_normal((n, 2))
+
+
+# ---------------------------------------------------------------------------
+# tom_cca sync 2026-10-08: near-silent units (review C3) and cross-loadings
+# (tom_cca e49ae9c). Tests ported verbatim.
+# ---------------------------------------------------------------------------
+def test_pearson_coupling_ignores_a_silent_unit_left_with_round_off():
+    """Review C3 (2026-09-30): a unit silent in a window keeps round-off after partialling (SD ~1e-16). z-scoring must not
+    blow that up into unit-variance noise with random coupling; the unit counts as constant (coupling 0)."""
+    rng = np.random.default_rng(0)
+    n = 5000
+    L = rng.normal(size=(n, 1))
+    X = L @ rng.normal(size=(1, 6)) + rng.normal(size=(n, 6))
+    Y = L @ rng.normal(size=(1, 5)) + rng.normal(size=(n, 5))
+    X0 = X.copy(); X0[:, 2] = 0.0
+    Xr = X0.copy(); Xr[:, 2] = 1e-16 * rng.normal(size=n)
+    c0, _ = membership.pearson_coupling_scores(X0, Y)
+    cr, _ = membership.pearson_coupling_scores(Xr, Y)
+    assert c0[2] == 0.0 and cr[2] == 0.0
+    assert np.allclose(c0, cr)
+
+
+def _shared_signal_populations(seed=0, n=6000, nx=12, ny=10):
+    """Slow shared latent drives X units 0-2 and Y units 0-1; every unit also has its own AR(1) noise."""
+    rng = np.random.default_rng(seed)
+
+    def ar1(size, phi=0.9):
+        e = rng.standard_normal(size)
+        out = np.empty_like(e)
+        out[0] = e[0]
+        for t in range(1, size[0]):
+            out[t] = phi * out[t - 1] + e[t]
+        return out
+
+    s = ar1((n, 1))[:, 0]
+    X, Y = ar1((n, nx)), ar1((n, ny))
+    X[:, :3] += 1.5 * s[:, None]
+    Y[:, :2] += 1.5 * s[:, None]
+    return X, Y
+
+
+def test_cross_loading_null_flags_the_units_that_carry_the_shared_signal_and_not_the_others():
+    from striatum_tcca import subspace_window
+    X, Y = _shared_signal_populations()
+    Sx, _ = subspace_window._scores(X, X.shape[1])
+    Sy, _ = subspace_window._scores(Y, Y.shape[1])
+    lx, ly = membership.cross_loadings(X, Y, Sx, Sy)
+    nx, ny = membership.cross_loading_null(X, Y, Sx, Sy, n_shuffles=200, min_shift=500, seed=1)
+    assert nx.shape == (200, X.shape[1]) and ny.shape == (200, Y.shape[1])
+    px, py = membership.null_p(lx, nx), membership.null_p(ly, ny)
+    assert np.all(px[:3] < 0.02) and np.all(py[:2] < 0.02)
+    assert (px[3:] < 0.05).sum() + (py[2:] < 0.05).sum() <= 2          # 17 noise units
+
+
+def test_a_null_on_raw_weights_would_miss_the_signal_units():
+    """Why the null is on cross-loadings: a chance CC1 often loads one noise unit heavily, so the raw weights
+    of three units that SHARE the real signal (each gets about a third) do not beat their own null."""
+    from striatum_tcca import core, subspace_window
+    X, Y = _shared_signal_populations()
+    Sx, cx = subspace_window._scores(X, X.shape[1])
+    Sy, _ = subspace_window._scores(Y, Y.shape[1])
+    w = np.abs(membership.canonical_weight_scores(cx, core.cca_fit(Sx, Sy).A, 1)[:, 0])
+    rng = np.random.default_rng(1)
+    null = np.array([np.abs(membership.canonical_weight_scores(
+        cx, core.cca_fit(Sx, np.roll(Sy, int(rng.integers(500, 5500)), axis=0)).A, 1)[:, 0]) for _ in range(100)])
+    assert np.all(membership.null_p(w[:3], null[:, :3]) > 0.1)
+
+
+def test_null_p_counts_the_observed_value_as_one_draw():
+    import pytest
+    null = np.array([[1.0], [2.0], [3.0], [4.0]])
+    assert membership.null_p(np.array([5.0]), null)[0] == pytest.approx(1 / 5)
+    assert membership.null_p(np.array([2.0]), null)[0] == pytest.approx(4 / 5)
+
+
+def test_cross_loading_null_refuses_shifts_that_leave_no_room():
+    import pytest
+    X, Y = _shared_signal_populations(n=300)
+    with pytest.raises(ValueError):
+        membership.cross_loading_null(X, Y, X, Y, n_shuffles=5, min_shift=200)

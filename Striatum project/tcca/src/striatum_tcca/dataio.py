@@ -257,30 +257,48 @@ def rebin_trial(spikes_1ms: np.ndarray, bin_ms: int,
     return arr.reshape(n_bins, bin_ms, n_units).sum(axis=1)
 
 
-def trial_velocity(position_au, times_ms, n_bins: int, cfg) -> np.ndarray:
-    """Running speed (cm/s) per time bin, derived from VR position/time.
+def _position_au_at_bins(position_au, times_ms, n_bins: int, cfg) -> np.ndarray | None:
+    """VR position (a.u.) at each time bin's centre, or None without a usable record.
 
     ``position_au`` (a.u.) and ``times_ms`` (ms) are the corridor-period
     position/time streams. Times are re-zeroed to the corridor onset so they line
     up with the 0-based 1 ms spike columns (as ``spatial_binning.m`` does).
-    Position is interpolated onto the bin-centre times, converted a.u.->cm
-    (``config.AU_TO_CM``) and differentiated. Returns unsigned speed
-    ``(n_bins,)``; bins with no usable position record are 0 (fail the gate).
     """
-    bin_ms = int(cfg.temporal_bin_ms)
-    out = np.zeros(int(n_bins), dtype=float)
-    if n_bins <= 1:
-        return out
     pos = np.asarray(position_au, dtype=float).ravel()
     tim = np.asarray(times_ms, dtype=float).ravel()
-    if pos.size < 2 or tim.size != pos.size:
-        return out                      # cannot form a velocity -> all zero
+    if n_bins < 1 or pos.size < 2 or tim.size != pos.size:
+        return None
+    bin_ms = int(cfg.temporal_bin_ms)
     t_rel = tim - tim[0]                 # 0-based ms, matches spike columns
     order = np.argsort(t_rel)            # np.interp needs increasing xp
-    t_rel, pos = t_rel[order], pos[order]
     centres = bin_ms * np.arange(n_bins) + bin_ms / 2.0
-    pos_cm = np.interp(centres, t_rel, pos) * config.AU_TO_CM
-    return np.abs(np.gradient(pos_cm, bin_ms / 1000.0))
+    return np.interp(centres, t_rel[order], pos[order])
+
+
+def trial_velocity(position_au, times_ms, n_bins: int, cfg) -> np.ndarray:
+    """Running speed (cm/s) per time bin, derived from VR position/time.
+
+    Position at the bin centres (:func:`_position_au_at_bins`), converted
+    a.u.->cm (``config.AU_TO_CM``) and differentiated. Returns unsigned speed
+    ``(n_bins,)``; bins with no usable position record are 0 (fail the gate).
+    """
+    pos = _position_au_at_bins(position_au, times_ms, n_bins, cfg) if n_bins > 1 else None
+    if pos is None:
+        return np.zeros(int(n_bins), dtype=float)   # cannot form a velocity
+    return np.abs(np.gradient(pos * config.AU_TO_CM, cfg.temporal_bin_ms / 1000.0))
+
+
+def trial_position_frac(position_au, times_ms, n_bins: int, cfg) -> np.ndarray:
+    """Corridor position per time bin as a fraction of the corridor, in [0, 1).
+
+    The input of ``position_residual`` (position-locked mean removal, tom_cca
+    sync 2026-10-08). Bins with no usable position record are 0.
+    """
+    pos = _position_au_at_bins(position_au, times_ms, n_bins, cfg)
+    if pos is None:
+        return np.zeros(int(n_bins), dtype=float)
+    frac = pos * config.AU_TO_CM / config.CORRIDOR_CM
+    return np.clip(frac, 0.0, np.nextafter(1.0, 0.0))
 
 
 @dataclass
@@ -290,6 +308,7 @@ class TemporalStreams:
     spikes: np.ndarray         # (n_bins, n_units) float32  -- all units
     vel: np.ndarray            # (n_bins,) cm/s
     trial_idx: np.ndarray      # (n_bins,) float; 0-indexed traversal id
+    pos: np.ndarray            # (n_bins,) corridor fraction in [0, 1)
 
 
 def build_temporal_streams(trial_iter, n_units: int, cfg,
@@ -305,7 +324,7 @@ def build_temporal_streams(trial_iter, n_units: int, cfg,
     """
     bin_ms = int(cfg.temporal_bin_ms)
     max_bins = cfg.temporal_max_trial_ms // bin_ms
-    spikes_blocks, vel_blocks, tidx_blocks = [], [], []
+    spikes_blocks, vel_blocks, tidx_blocks, pos_blocks = [], [], [], []
     for t, (arr, pos, tim) in enumerate(trial_iter):
         arr = np.asarray(arr)
         if arr.ndim != 2 or arr.shape[1] != n_units:
@@ -317,16 +336,19 @@ def build_temporal_streams(trial_iter, n_units: int, cfg,
         spikes_blocks.append(binned)
         vel_blocks.append(trial_velocity(pos, tim, nb, cfg))
         tidx_blocks.append(np.full(nb, start_index + t, dtype=float))
+        pos_blocks.append(trial_position_frac(pos, tim, nb, cfg))
     if spikes_blocks:
         return TemporalStreams(
             spikes=np.concatenate(spikes_blocks, axis=0),
             vel=np.concatenate(vel_blocks, axis=0),
             trial_idx=np.concatenate(tidx_blocks, axis=0),
+            pos=np.concatenate(pos_blocks, axis=0),
         )
     return TemporalStreams(
         spikes=np.zeros((0, n_units), dtype=np.float32),
         vel=np.zeros(0, dtype=float),
         trial_idx=np.zeros(0, dtype=float),
+        pos=np.zeros(0, dtype=float),
     )
 
 
@@ -371,9 +393,14 @@ def running_mask(streams: TemporalStreams, cfg) -> np.ndarray:
 
 def zscore_over_reference(spikes_area: np.ndarray,
                           ref_mask: np.ndarray) -> np.ndarray:
-    """Per-unit z-score using the rows selected by ``ref_mask`` as reference."""
+    """Per-unit z-score using the rows selected by ``ref_mask`` as reference.
+
+    Mean and SD in float64: the rebinned spikes are float32, and numpy sums a
+    float32 axis 0 row by row in float32 (SD off by up to 0.3 %; tom_cca
+    86d62d9, review C1)."""
     if not np.any(ref_mask):
         return spikes_area
+    spikes_area = np.asarray(spikes_area, dtype=np.float64)
     ref = spikes_area[ref_mask]
     sd = ref.std(axis=0)
     sd = np.where(sd > 0, sd, 1.0)
